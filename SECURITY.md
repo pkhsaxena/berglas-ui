@@ -90,8 +90,10 @@ Known limits:
   core prints, which stops working once a passkey exists. Sign-ins live in the core's memory
   for 12 hours. The core keeps only the passkeys' public halves (`passkeys.json`, mode 600). It
   rejects requests for other host names (DNS rebinding) and requests from other sites.
-- **No lock to unlock**: there is nobody to ask for Touch ID, so the lock only hides the screen.
-  Screen capture can't be blocked either.
+- **Lock**: locking (⌘L, or after a while without input) ends the browser's session on the core,
+  in every tab, so nothing can call the API until you unlock with a passkey. Without passkeys
+  (a throwaway demo, `-passkeys=false`) the lock only hides the screen. Screen capture can't be
+  blocked in a browser.
 - **Clipboard**: the browser may refuse to let the page check the clipboard. Then a copy can't
   be wiped, and the app tells you.
 

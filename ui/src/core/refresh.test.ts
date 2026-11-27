@@ -31,4 +31,19 @@ describe('refresh', () => {
     expect(f).toHaveBeenCalledTimes(3)
     stop()
   })
+
+  it('waits while locked, unless forced (the unlock forces one)', () => {
+    const fn = vi.fn()
+    const stop = onRefresh(fn)
+    vi.stubGlobal('document', { documentElement: { dataset: { locked: '' } } })
+    try {
+      requestRefresh(false, 200_000)
+      expect(fn).not.toHaveBeenCalled()
+      requestRefresh(true, 200_001)
+      expect(fn).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+      stop()
+    }
+  })
 })

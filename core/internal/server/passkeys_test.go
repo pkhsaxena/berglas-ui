@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 
@@ -361,5 +362,36 @@ func TestLoadPasskeysRefusesUnsafeFiles(t *testing.T) {
 	}
 	if _, err := LoadPasskeys(path); err == nil {
 		t.Fatal("a broken file should be refused, not replaced")
+	}
+}
+
+func TestSignOutIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	cfg, err := config.Load(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := LoadPasskeys(filepath.Join(dir, "passkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs strings.Builder
+	s := New(testToken, secrets.NewDemo(), cfg, nil, "test", slog.New(slog.NewTextHandler(&logs, nil)))
+	s.Passkeys = pk
+	h := s.Handler()
+
+	// no session: nothing to log
+	(&pkClient{t: t, h: h}).do(http.MethodPost, pkHost, "/api/auth/signout", "")
+	if strings.Contains(logs.String(), "signed out") {
+		t.Fatalf("logged a sign-out without a session: %s", logs.String())
+	}
+	id := s.signIn.newSession(session{expires: time.Now().Add(time.Hour), cred: "x"})
+	c := &pkClient{t: t, h: h, cookie: id}
+	c.want(c.do(http.MethodPost, pkHost, "/api/auth/signout", ""), http.StatusOK, "sign out")
+	if !strings.Contains(logs.String(), "signed out (sign-out or lock)") {
+		t.Fatalf("sign-out not logged: %s", logs.String())
+	}
+	if _, ok := s.signIn.session(id); ok {
+		t.Fatal("the session survived signing out")
 	}
 }

@@ -97,7 +97,7 @@ export const ITEMS: Item[] = [
     placeholder: '*-prod-*',
     keywords: 'protect patterns glob prod confirm',
   },
-  { key: 'lockAfterMinutes', kind: 'number', section: 'safety', safety: true, label: 'Lock after', unit: 'minutes', min: 0, zero: 'never', help: 'Lock the app after this long without input. In the mac app, unlocking asks for Touch ID or your login password.', keywords: 'idle touch id autolock timeout' },
+  { key: 'lockAfterMinutes', kind: 'number', section: 'safety', safety: true, label: 'Lock after', unit: 'minutes', min: 0, zero: 'never', help: 'Lock the app after this long without input. In the mac app, unlocking asks for Touch ID or your login password; in a browser, for your passkey.', keywords: 'idle touch id autolock timeout' },
   { key: 'revealSeconds', kind: 'number', section: 'safety', safety: true, label: 'Hide revealed values after', unit: 'seconds', min: 0, zero: 'never', help: 'A revealed value is masked again after this long. A value already on screen keeps the time it was revealed with.', keywords: 'reveal mask timeout hide' },
   { key: 'clipboardClearSeconds', kind: 'number', section: 'safety', safety: true, label: 'Clear the clipboard after', unit: 'seconds', min: 0, zero: 'never', help: 'Everything the app copies (values, keys, whole files, links) is cleared from the clipboard after this long, if it is still there.', keywords: 'copy paste clipboard clear' },
   { key: 'allowScreenCapture', kind: 'toggle', section: 'safety', safety: true, restart: true, label: 'Allow screen capture', help: 'Let screenshots, screen recording and screen sharing see the mac app’s window. Off, the window shows up blank in them.', keywords: 'screenshot recording sharing content protection' },

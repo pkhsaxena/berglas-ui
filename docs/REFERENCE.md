@@ -213,9 +213,9 @@ Then bookmark `http://berglas-ui.localhost:8080`. It restarts with Docker, and u
 The port is published on loopback only. On Linux, run it as you, so the container can read
 your gcloud files, and create `~/.berglas-ui` first (Docker would create it owned by root):
 `mkdir -p ~/.berglas-ui`, then
-`BERGLAS_UI_USER=$(id -u):$(id -g) docker compose -f docker/compose.yaml up -d`. The mac app's
-extras (Touch ID lock, hiding from screen capture, the clipboard handling) don't apply in a
-browser.
+`BERGLAS_UI_USER=$(id -u):$(id -g) docker compose -f docker/compose.yaml up -d`. The lock
+unlocks with your passkey. The mac app's other extras (hiding from screen capture, the
+clipboard handling) don't apply in a browser.
 
 **demo mode** (`-demo`, or `BERGLAS_UI_DEMO=1` for the mac app) serves made-up secrets from
 memory (`demo-bucket`, grouped by `{service}-{env}-env`, and `demo-project`) with version
@@ -253,7 +253,7 @@ cacheSeconds: 600            # keep secret/version lists (never values) for revi
 cacheEntries: 500            # at most this many cached lists, least recently used out first
 auditLog: ~/.berglas-ui/audit.log   # one json line per write, export or safety settings change; empty = off
 watchMinutes: 5              # how often watched secrets are checked
-lockAfterMinutes: 15         # mac app: lock after this long without input; 0 = never
+lockAfterMinutes: 15         # lock after this long without input; 0 = never
 allowScreenCapture: false    # mac app: let screenshots and screen sharing see the window
 allowUniversalClipboard: false  # mac app: let copies reach your other Apple devices
 credentials:                 # who the core acts as; switch between choices in the ui
@@ -435,6 +435,9 @@ The core serves secret values over plain HTTP on a local port, so:
   cookie or `Authorization: Bearer`)
 - passkey answers are checked against the exact origin the browser used, and each challenge
   works once; the setup link only works while no passkey is registered
+- locking ends the session on the core, and the other tabs lock with it (they share the
+  cookie); unlocking is a passkey sign-in, and the page underneath keeps its state. Without
+  passkeys the lock only hides the screen
 - cross-site requests are rejected via `Origin` and `Sec-Fetch-Site`
 - responses are `Cache-Control: no-store`; values are never logged
 - `?destination=` references are refused by `/api/resolve`, because berglas would write the

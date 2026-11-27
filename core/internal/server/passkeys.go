@@ -616,10 +616,12 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// POST /api/auth/signout
+// POST /api/auth/signout: signing out, and the browser's lock (which ends
+// the session so nothing can call the api until a passkey unlocks it).
 func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	if id, _, ok := s.sessionFrom(r); ok {
 		s.signIn.drop(id)
+		s.log.Info("signed out (sign-out or lock)")
 	}
 	s.setSessionCookie(w, r, "", -time.Second)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

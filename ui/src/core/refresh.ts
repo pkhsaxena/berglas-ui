@@ -20,6 +20,8 @@ export function onRefresh(fn: Listener): () => void {
 
 /** Asks everything registered to re-check. Without `force`, at most once per REFRESH_MIN_MS. */
 export function requestRefresh(force = false, now = Date.now()) {
+  // locked, the core may have ended the session: refresh on unlock instead
+  if (!force && typeof document !== 'undefined' && 'locked' in document.documentElement.dataset) return
   if (!force && now - last < REFRESH_MIN_MS) return
   last = now
   for (const fn of [...listeners]) fn()

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { defaultPasskeyName } from './passkey'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defaultPasskeyName, endSession } from './passkey'
 
 describe('defaultPasskeyName', () => {
   it('names the browser and the system', () => {
@@ -8,5 +8,24 @@ describe('defaultPasskeyName', () => {
     expect(defaultPasskeyName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0')).toBe('Edge on Windows')
     expect(defaultPasskeyName('Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0')).toBe('Firefox on Linux')
     expect(defaultPasskeyName('something else')).toBe('Browser')
+  })
+})
+
+describe('endSession', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const respond = (status: number) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(status === 200 ? { ok: true } : { error: { code: 'x', message: 'nope' } }), { status })))
+
+  it('says a passkey is needed once the core ended the session', async () => {
+    respond(200)
+    await expect(endSession()).resolves.toBe(true)
+    expect(fetch).toHaveBeenCalledWith('/api/auth/signout', expect.objectContaining({ method: 'POST' }))
+  })
+  it('says the lock only hides the screen when the core has no passkeys', async () => {
+    respond(404)
+    await expect(endSession()).resolves.toBe(false)
+  })
+  it('fails loudly when the session may still be alive', async () => {
+    respond(500)
+    await expect(endSession()).rejects.toThrow('nope')
   })
 })

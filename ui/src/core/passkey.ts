@@ -41,6 +41,24 @@ export const listPasskeys = () => call<{ passkeys: PasskeyInfo[]; file: string }
 export const removePasskey = (id: string) => call<{ passkeys: PasskeyInfo[]; file: string }>('POST', '/api/passkeys/delete', { id })
 export const signOut = () => call<{ ok: boolean }>('POST', '/api/auth/signout', {})
 
+/** Whether this browser has a signed-in session now. */
+export const signedIn = () => authState().then((a) => a.signedIn, () => false)
+
+/**
+ * Ends this browser's session for the lock. True: passkeys are on and the
+ * session is gone, so unlocking needs a passkey. False: the core has no
+ * passkeys (the per-launch token), so a lock can only hide the screen.
+ */
+export async function endSession(): Promise<boolean> {
+  try {
+    await signOut()
+    return true
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return false
+    throw e
+  }
+}
+
 const fromB64 = (s: string): ArrayBuffer => {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4))
   const out = new Uint8Array(b.length)
