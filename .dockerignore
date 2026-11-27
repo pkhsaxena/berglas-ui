@@ -1,0 +1,13 @@
+# Send the build only what it needs: the ui and the core sources.
+# Everything else (keys files, local configs, built apps, the Rust ui, git
+# history) stays out of the build context and out of the image.
+*
+!ui/
+!core/
+ui/node_modules/
+ui/dist/
+core/webui/dist/
+core/berglas-ui
+core/main
+**/.DS_Store
+**/*.log

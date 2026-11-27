@@ -1,0 +1,41 @@
+# berglas-ui's browser version in Docker. From the repository root:
+#   docker compose -f docker/compose.yaml up -d
+# It keeps running in the background, also after a restart of Docker. The
+# first time, register a passkey with the one-time link it prints:
+#   docker compose -f docker/compose.yaml logs berglas-ui
+# After that, bookmark http://berglas-ui.localhost:8080 and sign in with the
+# passkey. BERGLAS_UI_PORT=9090 in the environment picks another port.
+#
+# It acts as your gcloud Application Default Credentials (run
+# `gcloud auth application-default login` on your machine first) and keeps
+# its config in ~/.berglas-ui, the same file the mac app and the binary use.
+# Try it without a Google account:
+#   docker compose -f docker/compose.yaml run --rm --service-ports berglas-ui -demo
+name: berglas-ui
+services:
+  berglas-ui:
+    build:
+      # the repository root; paths here are relative to this file
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: berglas-ui
+    restart: unless-stopped
+    environment:
+      BERGLAS_UI_LISTEN: "0.0.0.0:${BERGLAS_UI_PORT:-8080}"
+    ports:
+      # loopback only: a bare "8080:8080" would publish it on every network
+      # interface. berglas-ui.localhost may resolve to ::1 first, so both.
+      # The same port on both sides keeps the printed link right.
+      - "127.0.0.1:${BERGLAS_UI_PORT:-8080}:${BERGLAS_UI_PORT:-8080}"
+      - "[::1]:${BERGLAS_UI_PORT:-8080}:${BERGLAS_UI_PORT:-8080}"
+    volumes:
+      - ~/.config/gcloud:/home/nonroot/.config/gcloud:ro
+      - ~/.berglas-ui:/home/nonroot/.berglas-ui
+    # Linux: the gcloud files are readable by you only, so run as you:
+    # user: "${UID}:${GID}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
