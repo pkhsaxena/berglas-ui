@@ -29,8 +29,8 @@ services:
       - "127.0.0.1:${BERGLAS_UI_PORT:-8080}:${BERGLAS_UI_PORT:-8080}"
       - "[::1]:${BERGLAS_UI_PORT:-8080}:${BERGLAS_UI_PORT:-8080}"
     volumes:
-      - ~/.config/gcloud:/home/nonroot/.config/gcloud:ro
-      - ~/.berglas-ui:/home/nonroot/.berglas-ui
+      - ~/.config/gcloud:/home/berglas/.config/gcloud:ro
+      - ~/.berglas-ui:/home/berglas/.berglas-ui
     # Linux: the gcloud files are readable by you only, so run as you, and
     # create ~/.berglas-ui first (Docker would create it owned by root):
     #   mkdir -p ~/.berglas-ui

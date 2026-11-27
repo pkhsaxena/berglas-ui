@@ -33,13 +33,18 @@ COPY core/ ./
 COPY --from=ui /src/core/webui/dist ./webui/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/berglas-ui ./cmd/berglas-ui
+RUN mkdir -p /out/home
 
 # no shell, no package manager; runs as the unprivileged "nonroot" user (65532)
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=core /out/berglas-ui /usr/local/bin/berglas-ui
-# the config lives here (mount ~/.berglas-ui over it to keep it), and the
-# gcloud folder mounts at /home/nonroot/.config/gcloud
-ENV HOME=/home/nonroot
+# HOME is a folder of its own, not distroless's /home/nonroot: that one is
+# mode 700, so a container run as your own user (BERGLAS_UI_USER, on Linux)
+# couldn't reach the mounts inside it. This one is 755: anyone can pass
+# through, only nonroot can write. ~/.berglas-ui mounts at
+# /home/berglas/.berglas-ui and the gcloud folder at /home/berglas/.config/gcloud.
+COPY --from=core --chown=65532:65532 --chmod=755 /out/home /home/berglas
+ENV HOME=/home/berglas
 EXPOSE 8080
 # inside the container the core must listen on every interface so Docker can
 # forward the port; publish it as 127.0.0.1:8080 on the host. Set
