@@ -31,8 +31,12 @@ services:
     volumes:
       - ~/.config/gcloud:/home/nonroot/.config/gcloud:ro
       - ~/.berglas-ui:/home/nonroot/.berglas-ui
-    # Linux: the gcloud files are readable by you only, so run as you:
-    # user: "${UID}:${GID}"
+    # Linux: the gcloud files are readable by you only, so run as you, and
+    # create ~/.berglas-ui first (Docker would create it owned by root):
+    #   mkdir -p ~/.berglas-ui
+    #   BERGLAS_UI_USER=$(id -u):$(id -g) docker compose -f docker/compose.yaml up -d
+    # (UID and GID aren't exported by the shell, so they can't be used here.)
+    user: "${BERGLAS_UI_USER:-65532:65532}"
     read_only: true
     tmpfs:
       - /tmp

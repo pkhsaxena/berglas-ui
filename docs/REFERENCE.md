@@ -210,9 +210,12 @@ docker compose -f docker/compose.yaml logs berglas-ui   # the one-time setup lin
 
 Then bookmark `http://berglas-ui.localhost:8080`. It restarts with Docker, and uses your
 `~/.config/gcloud` (read-only) and `~/.berglas-ui`. `BERGLAS_UI_PORT=9090` picks another port.
-The port is published on loopback only. On Linux, uncomment `user:` in `docker/compose.yaml`
-so the container can read your gcloud files. The mac app's extras (Touch ID lock, hiding from
-screen capture, the clipboard handling) don't apply in a browser.
+The port is published on loopback only. On Linux, run it as you, so the container can read
+your gcloud files, and create `~/.berglas-ui` first (Docker would create it owned by root):
+`mkdir -p ~/.berglas-ui`, then
+`BERGLAS_UI_USER=$(id -u):$(id -g) docker compose -f docker/compose.yaml up -d`. The mac app's
+extras (Touch ID lock, hiding from screen capture, the clipboard handling) don't apply in a
+browser.
 
 **demo mode** (`-demo`, or `BERGLAS_UI_DEMO=1` for the mac app) serves made-up secrets from
 memory (`demo-bucket`, grouped by `{service}-{env}-env`, and `demo-project`) with version
