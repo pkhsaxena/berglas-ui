@@ -73,7 +73,7 @@ export type Field =
   | (FieldBase & { kind: 'list'; placeholder?: string })
 
 /** A part of the screen a skin draws by hand: per-source settings, the identity, the file. */
-export type Block = Common & { kind: 'block'; key: 'sourceSafety' | 'sources' | 'identity' | 'about' }
+export type Block = Common & { kind: 'block'; key: 'sourceSafety' | 'sources' | 'identity' | 'passkeys' | 'about' }
 
 export type Item = Field | Block
 
@@ -115,6 +115,7 @@ export const ITEMS: Item[] = [
 
   { key: 'listen', kind: 'text', section: 'browser', restart: true, label: 'Listen address', help: 'host:port for the core. Port 0 picks a free one. -listen and BERGLAS_UI_LISTEN win over this.', placeholder: '127.0.0.1:0', empty: '127.0.0.1:0', keywords: 'port host address server' },
   { key: 'openBrowser', kind: 'toggle', section: 'browser', restart: true, label: 'Open the browser at start', help: 'Open the ui in your default browser when the core starts.', keywords: 'launch open browser' },
+  { key: 'passkeys', kind: 'block', section: 'browser', label: 'Passkeys', help: 'The passkeys that sign in to the browser version, and signing out.', keywords: 'passkey sign in sign out login touch id windows hello webauthn security key logout' },
 
   { key: 'about', kind: 'block', section: 'about', label: 'Config file', help: 'Where these settings are saved, the version, the source code, and where to report an issue.', keywords: 'config file path yaml version saved location github source code repository repo issues bug report problem' },
 ]

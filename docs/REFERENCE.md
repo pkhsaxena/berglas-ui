@@ -31,8 +31,8 @@ comparing one service's keys across its environments. Also: a
 - **exports:** **save to file** asks first; the mac app writes the file mode 600.
 - **audit log** (turn on with `auditLog:`): one JSON line per write or export (who, what, which
   version), never a value.
-- **local only:** the core listens on 127.0.0.1 behind a per-launch token, Host and Origin
-  checks. The mac app has no port at all.
+- **local only:** the core listens on loopback, behind a passkey sign-in (Touch ID, Windows
+  Hello, your phone) and Host and Origin checks. The mac app has no port at all.
 - **mac app:** the window is left out of screenshots, recordings and screen sharing; it locks
   on demand or after idle (`lockAfterMinutes`), with Touch ID to unlock.
 
@@ -179,9 +179,40 @@ secret. It can't switch to another Google user: ADC holds one login, so that tak
 
 ## run
 
-The core picks a free port on 127.0.0.1 and prints a link with a per-launch token. Opening it
-pairs the browser via an HttpOnly cookie. Flags: `-listen` (default `127.0.0.1:0`, a random
-port), `-open`, `-api-only`, `-allow-non-loopback` (containers only), `-demo`, `-config`.
+The core picks a free port on 127.0.0.1 and serves the ui at `http://berglas-ui.localhost:<port>`.
+Flags: `-listen` (default `127.0.0.1:0`, a random port), `-open`, `-api-only`,
+`-allow-non-loopback` (containers only), `-demo`, `-config`, `-passkeys`.
+
+**signing in** is with a passkey. The first time, no passkey exists yet, so the core prints a
+one-time setup link: open it, and register a passkey with Touch ID, Windows Hello or your
+phone. From then on, open the address and sign in with the passkey; the core prints no link.
+- a sign-in lasts 12 hours, or until the core restarts
+- the passkeys' public halves are kept in `passkeys.json` next to the config file (mode 600).
+  Nothing in it signs anyone in, but the core refuses the file if other users can write it,
+  since writing it adds a passkey
+- add passkeys for other browsers or devices, remove them, or sign out in **settings → browser
+  version → passkeys**. The last one can't be removed
+- lost every passkey? delete `passkeys.json` and restart the core for a new setup link
+- passkeys belong to the name `berglas-ui.localhost`. Browsers send every `*.localhost` name to
+  your own machine, and the name keeps these passkeys apart from other localhost sites'.
+  Opening `localhost` or `127.0.0.1` redirects there
+- `-passkeys=false` (or `BERGLAS_UI_PASSKEYS=0`) signs in the old way instead: each launch
+  prints a link with a new token, and the api also takes it as `Authorization: Bearer`. A
+  `-demo` run without `-config` does this too, so demo passkeys don't pile up in your keychain
+
+**in Docker**, the browser version can run in the background and open from a bookmark. From the
+repository root:
+
+```bash
+docker compose -f docker/compose.yaml up -d
+docker compose -f docker/compose.yaml logs berglas-ui   # the one-time setup link
+```
+
+Then bookmark `http://berglas-ui.localhost:8080`. It restarts with Docker, and uses your
+`~/.config/gcloud` (read-only) and `~/.berglas-ui`. `BERGLAS_UI_PORT=9090` picks another port.
+The port is published on loopback only. On Linux, uncomment `user:` in `docker/compose.yaml`
+so the container can read your gcloud files. The mac app's extras (Touch ID lock, hiding from
+screen capture, the clipboard handling) don't apply in a browser.
 
 **demo mode** (`-demo`, or `BERGLAS_UI_DEMO=1` for the mac app) serves made-up secrets from
 memory (`demo-bucket`, grouped by `{service}-{env}-env`, and `demo-project`) with version
@@ -396,7 +427,11 @@ The core serves secret values over plain HTTP on a local port, so:
 
 - it binds to loopback only, and refuses other addresses unless `-allow-non-loopback` is passed
 - requests with a non-localhost `Host` are rejected (DNS rebinding)
-- every api call needs the per-launch token (cookie or `Authorization: Bearer`)
+- every api call needs a session from a passkey sign-in: a random id in an HttpOnly
+  SameSite=Strict cookie, kept in memory (with `-passkeys=false`: the per-launch token, as the
+  cookie or `Authorization: Bearer`)
+- passkey answers are checked against the exact origin the browser used, and each challenge
+  works once; the setup link only works while no passkey is registered
 - cross-site requests are rejected via `Origin` and `Sec-Fetch-Site`
 - responses are `Cache-Control: no-store`; values are never logged
 - `?destination=` references are refused by `/api/resolve`, because berglas would write the
@@ -467,6 +502,11 @@ including read-only, protect, the audit log and `no-store`. On top of that:
 | GET, POST | `/api/watch`, `/api/watch/ack`, `/api/watch/check` | changes to watched secrets; ack takes `{backend, parent, name}` |
 | POST | `/api/bootstrap` | `{projectId, bucket, bucketLocation?, kmsLocation?, kmsKeyRing?, kmsCryptoKey?}` |
 | POST | `/api/resolve` | `{ref}` |
+| GET | `/api/auth/state` | no sign-in needed: whether passkeys are on, how many, signed in |
+| POST | `/api/auth/login/begin`, `/finish?id=` | passkey sign-in; no sign-in needed |
+| POST | `/api/auth/register/begin`, `/finish?id=` | begin: `{name}`; the setup link's session or a signed-in one |
+| POST | `/api/auth/signout` | — |
+| GET, POST | `/api/passkeys`, `/api/passkeys/delete` | the list; delete takes `{id}` |
 | | `/api/desktop/…` | mac app only: `clipboard`, `clipboard/clear`, `open`, `save`, `authenticate` |
 
 `backend` is `storage` or `sm`. `plaintext` is base64. Generations are JSON strings.

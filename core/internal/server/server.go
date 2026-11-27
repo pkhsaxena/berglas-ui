@@ -51,6 +51,11 @@ type Server struct {
 	watchOnce sync.Once
 
 	audit auditor
+
+	// Passkeys turns on passkey sign-in (passkeys.go); nil keeps the
+	// per-launch token. Set it before serving.
+	Passkeys *Passkeys
+	signIn   *signIn
 }
 
 func (s *Server) auth() gcpauth.Auth {
@@ -94,16 +99,29 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 
 // New builds a server. token must be a random per-launch secret.
 func New(token string, svc secrets.Store, cfg *config.File, ui fs.FS, version string, log *slog.Logger) *Server {
-	return &Server{token: token, svc: svc, cfg: cfg, ui: ui, version: version, log: log}
+	return &Server{token: token, svc: svc, cfg: cfg, ui: ui, version: version, log: log, signIn: newSignIn()}
 }
 
 // Handler returns the full handler with security middleware applied.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", sameOrigin(s.requireToken(s.apiMux())))
+	// signing in comes before a session, so these skip requireToken
+	mux.Handle("GET /api/auth/state", sameOrigin(http.HandlerFunc(s.handleAuthState)))
+	if s.Passkeys != nil {
+		mux.Handle("POST /api/auth/login/begin", sameOrigin(http.HandlerFunc(s.handleLoginBegin)))
+		mux.Handle("POST /api/auth/login/finish", sameOrigin(http.HandlerFunc(s.handleLoginFinish)))
+		mux.Handle("POST /api/auth/register/begin", sameOrigin(http.HandlerFunc(s.handleRegisterBegin)))
+		mux.Handle("POST /api/auth/register/finish", sameOrigin(http.HandlerFunc(s.handleRegisterFinish)))
+		mux.Handle("POST /api/auth/signout", sameOrigin(http.HandlerFunc(s.handleSignOut)))
+	}
 	mux.HandleFunc("GET /auth", s.handleAuth)
 	mux.Handle("/", s.uiHandler())
-	return loopbackHost(securityHeaders(mux))
+	var h http.Handler = mux
+	if s.Passkeys != nil {
+		h = canonicalHost(h)
+	}
+	return loopbackHost(securityHeaders(h))
 }
 
 // apiMux routes /api/ without any access checks; callers wrap it.
@@ -127,6 +145,8 @@ func (s *Server) apiMux() http.Handler {
 	api.HandleFunc("POST /api/secrets/revoke", s.handleRevoke)
 	api.HandleFunc("POST /api/bootstrap", s.handleBootstrap)
 	api.HandleFunc("POST /api/resolve", s.handleResolve)
+	api.HandleFunc("GET /api/passkeys", s.handlePasskeyList)
+	api.HandleFunc("POST /api/passkeys/delete", s.handlePasskeyDelete)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
 	})

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type Config, type ConfigPatch, type EnvOrder, type Ref, type SecretRef, type Status } from '../api'
 import { configureCache, metaCache } from '../cache'
 import { onCommand } from '../commands'
+import { type AuthState, authState, registerPasskey, signInWithPasskey } from '../passkey'
 import { refreshOnReturn } from '../refresh'
 import { pushRecent, toggleRef, withoutRef } from '../refs'
 import { DEFAULT_SETTINGS, type Settings } from '../settings'
@@ -11,7 +12,8 @@ import { applyZoom, stepZoom } from '../zoom'
 
 export type Session =
   | { kind: 'loading' }
-  | { kind: 'unauthorized' } // browser not paired with this core run
+  /** not signed in; auth says how to (passkey, the setup link, or the launch link) */
+  | { kind: 'unauthorized'; auth?: AuthState }
   | { kind: 'offline'; message: string } // core unreachable or broken
   | { kind: 'no-credentials'; status: Status } // core up, google adc missing
   | { kind: 'ready'; status: Status }
@@ -75,7 +77,7 @@ export function useApp() {
       applyConfig(config)
       setSession(status.credentials ? { kind: 'ready', status } : { kind: 'no-credentials', status })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setSession({ kind: 'unauthorized' })
+      if (e instanceof ApiError && e.status === 401) setSession({ kind: 'unauthorized', auth: await authState().catch(() => undefined) })
       else setSession({ kind: 'offline', message: errText(e) })
     }
   }, [applyConfig])
@@ -118,6 +120,28 @@ export function useApp() {
   const retry = () => {
     setSession({ kind: 'loading' })
     void load()
+  }
+
+  // passkey sign-in and the first passkey's registration, then load as usual
+  const [signInBusy, setSignInBusy] = useState(false)
+  const [signInError, setSignInError] = useState('')
+  const runSignIn = async (step: () => Promise<void>) => {
+    setSignInBusy(true)
+    setSignInError('')
+    try {
+      await step()
+      await load()
+    } catch (e) {
+      setSignInError(errText(e))
+    } finally {
+      setSignInBusy(false)
+    }
+  }
+  const signIn = {
+    busy: signInBusy,
+    error: signInError,
+    withPasskey: () => runSignIn(signInWithPasskey),
+    register: (name: string) => runSignIn(() => registerPasskey(name)),
   }
 
   const saveSources = (list: Source[]) => {
@@ -258,5 +282,5 @@ export function useApp() {
       .catch((e) => setConfigError(`couldn't switch skin — ${errText(e)}`))
   }
 
-  return { session, retry, saveSettings, favorites: base.favorites, recent: base.recent, watch: base.watch, toggleFavorite, toggleWatch, noteRecent, removeRecent, recentCollapsed: base.recentCollapsed, setRecentCollapsed, sidebarCollapsed: base.sidebarCollapsed, setSidebarCollapsed, identity: base.credentials, setIdentity, identityRev, switching, zoom: base.zoom, setZoom, skin, setSkin, theme, setTheme, setTimeZone, setEnvOrder, settings, sources, configPath, demo, configError, addSource, removeSource, removed: removed?.source ?? null, undoRemove, dismissRemoved: () => setRemoved(null), active, setActive }
+  return { session, retry, signIn, saveSettings, favorites: base.favorites, recent: base.recent, watch: base.watch, toggleFavorite, toggleWatch, noteRecent, removeRecent, recentCollapsed: base.recentCollapsed, setRecentCollapsed, sidebarCollapsed: base.sidebarCollapsed, setSidebarCollapsed, identity: base.credentials, setIdentity, identityRev, switching, zoom: base.zoom, setZoom, skin, setSkin, theme, setTheme, setTimeZone, setEnvOrder, settings, sources, configPath, demo, configError, addSource, removeSource, removed: removed?.source ?? null, undoRemove, dismissRemoved: () => setRemoved(null), active, setActive }
 }

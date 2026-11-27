@@ -49,6 +49,8 @@ func run() error {
 	open := flag.Bool("open", false, "open the ui in the default browser (also: openBrowser in the config)")
 	apiOnly := flag.Bool("api-only", false, "serve the api without the embedded ui")
 	demo := flag.Bool("demo", false, "serve made-up secrets from memory; nothing reaches google cloud")
+	passkeys := flag.Bool("passkeys", os.Getenv("BERGLAS_UI_PASSKEYS") != "0",
+		"sign in with a passkey at http://"+server.PasskeyHost+" (false: a new token link each launch; also off for -demo without -config)")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -116,6 +118,12 @@ func run() error {
 	api.Demo = *demo
 	api.Auth = auth
 	api.ThrowawayConfig = throwaway
+	// a throwaway demo config would mean a new passkey in your keychain each run
+	if *passkeys && !throwaway {
+		if api.Passkeys, err = server.LoadPasskeys(filepath.Join(filepath.Dir(cfg.Path()), "passkeys.json")); err != nil {
+			return err
+		}
+	}
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           api.Handler(),
@@ -132,11 +140,25 @@ func run() error {
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
 		linkHost = "127.0.0.1"
 	}
-	link := fmt.Sprintf("http://%s/auth?token=%s", net.JoinHostPort(linkHost, port), token)
+	if api.Passkeys != nil {
+		linkHost = server.PasskeyHost
+	}
+	base := "http://" + net.JoinHostPort(linkHost, port)
+	link := base + "/auth?token=" + token
 	if *demo {
 		fmt.Fprintln(os.Stderr, "# demo mode: made-up secrets in memory, nothing reaches google cloud, changes vanish on exit")
 	}
-	fmt.Fprintf(os.Stderr, "berglas-ui %s\n# config: %s\n# open this link; it carries this session's access token:\n%s\n", version, cfg.Path(), link)
+	fmt.Fprintf(os.Stderr, "berglas-ui %s\n# config: %s\n", version, cfg.Path())
+	switch {
+	case api.Passkeys == nil:
+		fmt.Fprintf(os.Stderr, "# open this link; it carries this session's access token:\n%s\n", link)
+	case api.Passkeys.Count() == 0:
+		fmt.Fprintf(os.Stderr, "# no passkey registered yet. Open this link once to register one; it stops working after that:\n%s\n", link)
+	default:
+		n := api.Passkeys.Count()
+		fmt.Fprintf(os.Stderr, "# open %s and sign in with your passkey (%d registered in %s)\n# lost them all? delete that file and restart for a new setup link\n", base, n, api.Passkeys.Path())
+		link = base
+	}
 	if *open {
 		openBrowser(link, log)
 	}

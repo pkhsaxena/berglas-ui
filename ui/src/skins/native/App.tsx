@@ -28,6 +28,7 @@ import { identityOptions } from '../../core/identity'
 import { hasRef } from '../../core/refs'
 import type { SecretRef } from '../../core/api'
 import { matrixOf } from '../../core/overview'
+import { SignIn } from './components/SignIn'
 import { paletteActions, paletteItems, type PaletteView } from '../../core/palette'
 import { readOnlyFor } from '../../core/settings'
 import { runCommand } from '../../core/commands'
@@ -480,12 +481,7 @@ export default function App() {
               </div>
             )}
             {session.kind === 'loading' && <div className="notice muted">Checking your Google credentials…</div>}
-            {session.kind === 'unauthorized' && (
-              <div className="notice">
-                <div className="bad-text strong">This browser isn't paired with the running core.</div>
-                <div className="muted">Open the link printed in the terminal that started berglas-ui. It carries a one-session token.</div>
-              </div>
-            )}
+            {session.kind === 'unauthorized' && <SignIn auth={session.auth} {...app.signIn} />}
             {session.kind === 'offline' && (
               <div className="notice">
                 <div className="bad-text strong">{session.message}</div>

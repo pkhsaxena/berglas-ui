@@ -20,7 +20,7 @@ There are no releases yet. Fixes go to `main`; build from the latest `main`.
 
 ## What's in scope
 
-- The core (`core/`): the local API, its token, Host and Origin checks, and anything that could
+- The core (`core/`): the local API, its passkey sign-in, Host and Origin checks, and anything that could
   let another site, process or user read or change secrets through it
 - The UI (`ui/`): anything that leaks a value it shouldn't show, such as drift, logs, the
   clipboard or exported files
@@ -51,7 +51,7 @@ credentials or an unlocked session at their keyboard.
 
 - **No port at all**: the window and the core run in one process. The web view hands each
   request straight to the core in memory, so no other app, user or website on the machine can
-  send it one. That's why it needs no token.
+  send it one. That's why it needs no sign-in.
 - **A locked-down window**: the page loads only the app's own built-in files, and its content
   security policy lets it talk to nothing else. The web inspector and the right-click menu are
   left out of the build.
@@ -85,9 +85,11 @@ Known limits:
 
 ### The browser version
 
-- **Local only**: the core listens on 127.0.0.1 behind a per-launch token, which reaches your
-  browser through the link it prints. It rejects requests for other host names (DNS
-  rebinding) and requests from other sites.
+- **Local only**: the core listens on loopback, and you sign in with a passkey at
+  `http://berglas-ui.localhost`. The first passkey is registered through a one-time link the
+  core prints, which stops working once a passkey exists. Sign-ins live in the core's memory
+  for 12 hours. The core keeps only the passkeys' public halves (`passkeys.json`, mode 600). It
+  rejects requests for other host names (DNS rebinding) and requests from other sites.
 - **No lock to unlock**: there is nobody to ask for Touch ID, so the lock only hides the screen.
   Screen capture can't be blocked either.
 - **Clipboard**: the browser may refuse to let the page check the clipboard. Then a copy can't

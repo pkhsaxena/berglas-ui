@@ -5,6 +5,8 @@ import { type SettingsIdentity, type SettingsScreen, useFieldText } from '../../
 import { type Block, type ChoiceKey, type ChoiceOption, type Field, type Item, isField, listText, parseList } from '../../../core/settingsModel'
 import { type Source, sourceId, sourceName } from '../../../core/sources'
 import { Select } from './Select'
+import { usePasskeys } from '../../../core/hooks/usePasskeys'
+import { ago } from '../../../core/time'
 
 type Props = {
   s: SettingsScreen
@@ -227,6 +229,7 @@ function BlockRow({ b, p }: { b: Block; p: Props }) {
       </>
     )
   if (b.key === 'identity') return <IdentityBlock b={b} p={p} />
+  if (b.key === 'passkeys') return <PasskeysBlock />
   if (p.sources.length === 0) return <Row id={b.key} label={b.label} help="No sources yet. Add one in the sources pane.">{null}</Row>
   if (b.key === 'sourceSafety')
     return (
@@ -423,5 +426,61 @@ function SaveBar({ s }: { s: SettingsScreen }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** settings → browser version → passkeys: what signs in to the browser version. */
+function PasskeysBlock() {
+  const k = usePasskeys()
+  if (!k.auth) return <Row id="passkeys" label="passkeys" error={k.error}>{null}</Row>
+  if (!k.auth.passkeys)
+    return (
+      <Row id="passkeys" label="passkeys" help="off: this core signs browsers in with the link it prints at each launch. start it without -passkeys=false (and not as a throwaway demo) to sign in with a passkey.">
+        {null}
+      </Row>
+    )
+  return (
+    <>
+      {k.list.map((pk) => (
+        <Row
+          key={pk.id}
+          id={`passkey ${pk.id}`}
+          label={pk.name}
+          help={`added ${ago(pk.created)}${pk.lastUsed ? `, last used ${ago(pk.lastUsed)}` : ''}.${pk.synced ? ' syncs to your other devices.' : ' kept on one device.'}`}
+        >
+          {k.removing === pk.id ? (
+            <span className="row">
+              <span className="t-keyword small">{k.list.length === 1 ? '# the only passkey: the core will refuse.' : '# browsers it signed in are signed out.'}</span>
+              <button className="prod" onClick={() => void k.confirmRemove()} disabled={k.busy}>
+                remove
+              </button>
+              <button onClick={k.cancelRemove} disabled={k.busy}>
+                cancel
+              </button>
+            </span>
+          ) : (
+            <button onClick={() => k.askRemove(pk.id)} disabled={k.busy} aria-label={`remove passkey ${pk.name}`}>
+              remove…
+            </button>
+          )}
+        </Row>
+      ))}
+      <Row id="addPasskey" label="add a passkey" help="for another browser or device. add it here while signed in; in the prompt, pick where to keep it (this browser, your phone, a security key)." error={k.error}>
+        <span className="row">
+          <input type="text" value={k.name} maxLength={64} onChange={(e) => k.setName(e.target.value)} aria-label="new passkey name" />
+          <button onClick={() => void k.add()} disabled={k.busy || !k.name.trim()}>
+            add
+          </button>
+        </span>
+      </Row>
+      <Row id="passkeyFile" label="passkey file" help="the passkeys' public halves. nothing in it signs anyone in. lost every passkey? delete it and restart the core for a new setup link.">
+        <span className="t-string set-path">{k.file}</span>
+      </Row>
+      <Row id="signOut" label="sign out" help="sign this browser out. signing in again asks for a passkey.">
+        <button onClick={() => void k.signOut()} disabled={k.busy}>
+          sign out
+        </button>
+      </Row>
+    </>
   )
 }

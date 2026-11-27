@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // The core serves secrets over plain HTTP on a local port, so any web page the
@@ -14,7 +15,8 @@ import (
 //     DNS rebinding (evil.example resolving to 127.0.0.1).
 //   - requireToken rejects API calls without the per-launch token, sent as an
 //     HttpOnly SameSite=Strict cookie (browser) or a Bearer header (other
-//     clients, such as a desktop shell).
+//     clients). With passkeys on (passkeys.go) it wants a passkey session's
+//     cookie instead, and neither the token nor a Bearer header opens the API.
 //   - sameOrigin rejects cross-site browser requests via Origin and
 //     Sec-Fetch-Site, as a second line behind the SameSite cookie.
 
@@ -24,7 +26,7 @@ func isLoopbackHost(hostport string) bool {
 		host = h
 	}
 	host = strings.Trim(host, "[]")
-	if strings.EqualFold(host, "localhost") {
+	if strings.EqualFold(host, "localhost") || strings.EqualFold(host, PasskeyHost) {
 		return true
 	}
 	ip := net.ParseIP(host)
@@ -81,15 +83,26 @@ func (s *Server) tokenOK(got string) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1
 }
 
+// requestToken is the token a legacy-mode request carries, in a Bearer
+// header or the cookie.
+func (s *Server) requestToken(r *http.Request) string {
+	if a := r.Header.Get("Authorization"); strings.HasPrefix(a, "Bearer ") {
+		return strings.TrimPrefix(a, "Bearer ")
+	}
+	if c, err := r.Cookie(s.cookieName(r)); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
 func (s *Server) requireToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := ""
-		if a := r.Header.Get("Authorization"); strings.HasPrefix(a, "Bearer ") {
-			got = strings.TrimPrefix(a, "Bearer ")
-		} else if c, err := r.Cookie(s.cookieName(r)); err == nil {
-			got = c.Value
-		}
-		if !s.tokenOK(got) {
+		if s.Passkeys != nil {
+			if _, sess, ok := s.sessionFrom(r); !ok || sess.setup {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "sign in with your passkey")
+				return
+			}
+		} else if !s.tokenOK(s.requestToken(r)) {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "open the link printed in the terminal that started berglas-ui")
 			return
 		}
@@ -99,9 +112,21 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 
 // handleAuth exchanges the token from the printed launch link for a cookie, so
 // the token leaves the address bar and browser history after one redirect.
+// With passkeys on, the link is the setup link: it works only while no
+// passkey is registered, and its cookie may only register the first one.
 func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	if !s.tokenOK(r.URL.Query().Get("token")) {
 		http.Error(w, "error: invalid token — use the link printed in the terminal", http.StatusUnauthorized)
+		return
+	}
+	if s.Passkeys != nil {
+		if s.Passkeys.Count() > 0 {
+			http.Error(w, "error: a passkey is already registered, so this setup link no longer works — open / and sign in with your passkey", http.StatusForbidden)
+			return
+		}
+		id := s.signIn.newSession(session{expires: time.Now().Add(setupTTL), setup: true})
+		s.setSessionCookie(w, r, id, setupTTL)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{

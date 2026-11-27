@@ -334,5 +334,11 @@ On Windows and Linux, use Ctrl instead of ⌘.
   reapply your changes to the latest, or start over from it.
 - **"Couldn't check the clipboard"** (browser only): the browser didn't let the app read the
   clipboard, so the copied value wasn't wiped. Clear it yourself if it was sensitive.
-- **The browser says it isn't paired**: open the link printed in the terminal again. Each run of
-  berglas-ui has its own link.
+- **The browser asks you to sign in**: click **Sign in with passkey**. A sign-in lasts 12 hours,
+  and restarting berglas-ui signs everyone out.
+- **No passkey is registered yet**: open the setup link berglas-ui printed when it started (in
+  Docker: `docker compose -f docker/compose.yaml logs berglas-ui`).
+- **Lost every passkey**: delete `passkeys.json` next to your config file and restart berglas-ui.
+  It prints a new setup link.
+- **"Passkeys don't work at this address"**: open `http://berglas-ui.localhost:<port>`, not an
+  IP address.

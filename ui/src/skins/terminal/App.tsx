@@ -34,6 +34,7 @@ import { sourceId, sourceName } from '../../core/sources'
 import { type TimeZone, zoneName } from '../../core/time'
 import { CreateSecret } from './components/CreateSecret'
 import { Credit } from './components/Credit'
+import { SignIn } from './components/SignIn'
 import { DriftPane } from './components/Drift'
 import { type MatrixSort, MatrixPane, OverviewPane } from './components/Overview'
 import { PinnedPane } from './components/PinnedPane'
@@ -489,12 +490,7 @@ export default function App() {
               </div>
             )}
 
-            {session.kind === 'unauthorized' && (
-              <div style={{ marginTop: 12 }}>
-                <div className="t-error">error: this browser is not paired with the running core.</div>
-                <div className="muted"># open the link printed in the terminal that started berglas-ui. it carries a one-session token.</div>
-              </div>
-            )}
+            {session.kind === 'unauthorized' && <SignIn auth={session.auth} {...app.signIn} />}
 
             {session.kind === 'offline' && (
               <div style={{ marginTop: 12 }}>
