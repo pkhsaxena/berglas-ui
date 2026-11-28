@@ -53,8 +53,11 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef<number | undefined>(undefined)
+  /** bumped by hide (and so a version switch): a decrypt that started before it is dropped */
+  const revealSeq = useRef(0)
 
   const hide = useCallback(() => {
+    revealSeq.current++
     window.clearTimeout(timer.current)
     setRevealed(null)
   }, [])
@@ -97,10 +100,12 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
   }
 
   const reveal = async () => {
+    const seq = ++revealSeq.current
     setBusy(true)
     setError('')
     try {
       const { value } = await readValue(readRef)
+      if (seq !== revealSeq.current) return // hidden, or another version picked, while it decrypted
       setRevealed(value)
       window.clearTimeout(timer.current)
       timer.current = scheduleHide(settings.revealSeconds, () => setRevealed(null))
@@ -142,7 +147,8 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
     shown,
     isLatest,
     selectVersion,
-    revealed,
+    // only the shown version's value: a refresh can move "latest" under a revealed one
+    revealed: revealed && shown && revealed.version === versionOf(shown) ? revealed : null,
     reveal,
     hide,
     copy,

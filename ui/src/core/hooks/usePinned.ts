@@ -43,12 +43,17 @@ export function usePinnedPane(pinned: Pinned, onValue: (p: Pinned, value: Reveal
   const settings = useSettings()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** bumped by hide: a decrypt that started before it is dropped */
+  const revealSeq = useRef(0)
 
   const reveal = async () => {
+    const seq = ++revealSeq.current
     setBusy(true)
     setError('')
     try {
-      onValue(pinned, (await readValue(pinned.ref)).value)
+      const { value } = await readValue(pinned.ref)
+      if (seq !== revealSeq.current) return // hidden while it decrypted
+      onValue(pinned, value)
     } catch (e) {
       setError(errText(e))
     } finally {
@@ -71,7 +76,12 @@ export function usePinnedPane(pinned: Pinned, onValue: (p: Pinned, value: Reveal
     }
   }
 
-  return { reveal, hide: () => onHide(pinned), copy, busy, error }
+  const hide = () => {
+    revealSeq.current++
+    onHide(pinned)
+  }
+
+  return { reveal, hide, copy, busy, error }
 }
 
 export type Comparison = Diff & { current: Secret }
