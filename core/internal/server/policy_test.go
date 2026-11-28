@@ -177,3 +177,17 @@ func TestZoomIsSavedAndBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretManagerWritesByProjectNumberAreRefused(t *testing.T) {
+	h := demoServer(t, "sources:\n  - {backend: sm, parent: demo-project, readOnly: true}\n")
+	// the same project by number would slip past its read-only rule
+	for _, path := range []string{"/api/secrets/update", "/api/secrets/delete"} {
+		b := `{"backend":"sm","parent":"123456789","name":"orders-prod-env","plaintext":"eA=="}`
+		if strings.HasSuffix(path, "delete") {
+			b = `{"backend":"sm","parent":"123456789","name":"orders-prod-env"}`
+		}
+		if rec := post(h, path, b); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "project_number") {
+			t.Fatalf("%s: status %d body %s, want 400 project_number", path, rec.Code, rec.Body)
+		}
+	}
+}

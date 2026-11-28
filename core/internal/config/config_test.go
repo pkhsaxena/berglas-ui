@@ -92,6 +92,7 @@ func TestInvalidConfigIsRejected(t *testing.T) {
 		"bad tz":       "timeZone: mars\n",
 		"bad order":    "envOrder: random\n",
 		"bad sa":       "credentials: {impersonateServiceAccount: nope}\n",
+		"sm by number": "sources:\n  - {backend: sm, parent: '123456789'}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

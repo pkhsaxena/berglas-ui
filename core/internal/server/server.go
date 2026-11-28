@@ -334,6 +334,11 @@ const ConfirmHeader = "X-Berglas-Confirm"
 // writes that are not about one secret (bootstrap).
 func (s *Server) guard(w http.ResponseWriter, r *http.Request, backend secrets.Backend, parent, name string) bool {
 	c := s.cfg.Get()
+	// by number, a project would slip past the rules set for its ID
+	if backend == secrets.SecretManager && config.IsProjectNumber(parent) {
+		writeError(w, http.StatusBadRequest, "project_number", parent+" is a project number: write with the project's ID, so the read-only and protect rules apply")
+		return false
+	}
 	if c.ReadOnlyFor(string(backend), parent) {
 		writeError(w, http.StatusForbidden, "read_only", "read-only by config — writes to this source are turned off")
 		return false

@@ -91,6 +91,22 @@ func (c Config) Settings() Settings {
 	return s
 }
 
+// IsProjectNumber reports whether a Secret Manager parent is a project
+// number (all digits) rather than its ID. Google accepts both for the same
+// project, but the rules here match the parent as written, so sources and
+// writes must use the ID.
+func IsProjectNumber(parent string) bool {
+	if parent == "" {
+		return false
+	}
+	for _, r := range parent {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // Source returns the configured source for backend/parent, or nil when the
 // caller works on a bucket or project that is not in the config.
 func (c Config) Source(backend, parent string) *Source {

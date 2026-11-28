@@ -268,7 +268,7 @@ sources:
     protect: ["root-*"]      # added to the global patterns, for this source only
     default: true            # open this source on startup
   - backend: sm              # secret manager (sm://project/...)
-    parent: my-project
+    parent: my-project       # the project ID; a project number is refused
     readOnly: true
 ```
 
@@ -278,6 +278,7 @@ The ui also keeps `favorites`, `recent` and `watch` here (source and name only).
 |---|---|---|
 | `readOnly` (global or per source) | create, update, delete, grant, revoke and bootstrap answer `403 read_only`; the ui hides them | core |
 | `protect` (global + per source) | `path.Match` globs; a matching name can only be written, deleted or saved to a file with its name in the `X-Berglas-Confirm` header (`428 confirm_required` otherwise). The ui asks you to type it | core |
+| `sm` parents | the project's ID, never its number: the rules above match the parent as written, so a source given by number fails to load and a write by number answers `400 project_number` | core |
 | `kmsKey` (per storage source) | default key for new secrets; the ui prefills it and the core fills it in when a create omits it | core |
 | `revealSeconds`, `clipboardClearSeconds` | auto-hide for values and diffs; every copy the app makes (values, keys, whole files, links) is cleared after `clipboardClearSeconds`; clearing only happens if the clipboard still holds the copied value, and the browser has to allow the page to read it, otherwise you are told it was not cleared | ui |
 | `zoom` | scales the whole ui. Zooming out gives the layout more room, the way browser zoom does: at 67% a 1440px window gets the wide layout (panes side by side) | ui |

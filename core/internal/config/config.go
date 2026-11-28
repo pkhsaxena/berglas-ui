@@ -332,6 +332,9 @@ func Validate(c Config) error {
 		if s.Parent == "" {
 			return fmt.Errorf("sources[%d]: parent (bucket or project) is empty", i)
 		}
+		if s.Backend == "sm" && IsProjectNumber(s.Parent) {
+			return fmt.Errorf("sources[%d]: %s is a project number; use the project's ID instead (the read-only and protect rules match the project as written, and writes by number are refused)", i, s.Parent)
+		}
 		id := s.Backend + ":" + s.Parent
 		if seen[id] {
 			return fmt.Errorf("sources[%d]: %s is listed twice", i, id)
