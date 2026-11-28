@@ -55,12 +55,13 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
    * A file that matches the latest value opens in the editor instead, saying
    * so: there is nothing to review unless it is saved unchanged on purpose.
    */
-  const start = async (restore?: string, file?: { name: string; text: string }) => {
+  const start = async (restore?: string, file?: { name: string; text: string }, fresh = false) => {
     setPhase('loading')
     setError('')
     setOverlaps([])
     try {
-      const latest = await readValue({ ...base, version: latestId })
+      // fresh: after a conflict latestId is out of date, so ask the core for its newest
+      const latest = await readValue({ ...base, version: fresh ? undefined : latestId })
       if (latest.value.text === null) throw new Error('binary value — only text secrets can be edited here')
       let text = latest.value.text
       if (restore) {
@@ -245,7 +246,7 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
   }
 
   /** After a conflict: drop the draft and start again from the latest. */
-  const restart = () => start()
+  const restart = () => start(undefined, undefined, true)
 
   return {
     phase,
