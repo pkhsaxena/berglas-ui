@@ -11,11 +11,31 @@ const s: Settings = {
 }
 
 test('glob matches like path.Match', () => {
-  expect(globToRegExp('*-prod-*').test('svc-prod-env')).toBe(true)
+  // [pattern, name, what Go's path.Match answers] (from go run, so the ui and
+  // the core agree on what a protect pattern covers)
+  const fromGo: [string, string, boolean][] = [
+    ["prod-[^t]*", "prod-db", true],
+    ["prod-[^t]*", "prod-tls", false],
+    ["[!x]y", "zy", false],
+    ["[!x]y", "!y", true],
+    ["[a-c]x", "bx", true],
+    ["[a-c]x", "dx", false],
+    ["[^a-c]x", "dx", true],
+    ["[\\-]x", "-x", true],
+    ["[\\]]x", "]x", true],
+    ["a\\*b", "a*b", true],
+    ["a\\*b", "axb", false],
+    ["a\\db", "adb", true],
+    ["a\\db", "a1b", false],
+    ["a.b", "axb", false],
+    ["*-prod-*", "svc-prod-env", true],
+    ["*", "a/b", false],
+    ["?", "/", false],
+    ["x[.]y", "x.y", true],
+    ["x[.]y", "xay", false],
+  ]
+  for (const [pat, name, want] of fromGo) expect([pat, name, globToRegExp(pat).test(name)]).toEqual([pat, name, want])
   expect(globToRegExp('*-prod-*').test('svc-dev-env')).toBe(false)
-  expect(globToRegExp('a.b').test('axb')).toBe(false)
-  expect(globToRegExp('[!x]y').test('zy')).toBe(true)
-  expect(globToRegExp('*').test('a/b')).toBe(false)
 })
 
 test('policy helpers', () => {

@@ -61,6 +61,9 @@ export const readOnlyFor = (s: Settings, w: Where) => s.readOnly || !!sourceFor(
 /** The default kms key for new storage secrets here, if configured. */
 export const kmsKeyFor = (s: Settings, w: Where) => sourceFor(s, w)?.kmsKey ?? ''
 
+/** One character as itself in a RegExp, also inside [...]. */
+const literal = (ch: string) => ch.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
+
 /** Converts a path.Match-style glob (* ? [...]) to a RegExp; * does not cross /. */
 export function globToRegExp(glob: string): RegExp {
   let re = ''
@@ -69,17 +72,26 @@ export function globToRegExp(glob: string): RegExp {
     if (c === '*') re += '[^/]*'
     else if (c === '?') re += '[^/]'
     else if (c === '[') {
-      const end = glob.indexOf(']', i + 1)
-      if (end < 0) {
+      // like Go's path.Match: a leading ^ negates, ! is an ordinary
+      // character, and \ escapes the next one (also ] and -)
+      let j = i + 1
+      let cls = ''
+      if (glob[j] === '^') {
+        cls = '^'
+        j++
+      }
+      for (; j < glob.length && glob[j] !== ']'; j++) {
+        if (glob[j] === '\\' && j + 1 < glob.length) cls += literal(glob[++j])
+        else cls += glob[j] === '-' ? '-' : literal(glob[j])
+      }
+      if (j >= glob.length) {
         re += '\\['
         continue
       }
-      let cls = glob.slice(i + 1, end)
-      if (cls.startsWith('^')) cls = '\\^' + cls.slice(1)
-      re += `[${cls.startsWith('!') ? '^' + cls.slice(1) : cls}]`
-      i = end
-    } else if (c === '\\' && i + 1 < glob.length) re += '\\' + glob[++i]
-    else re += c.replace(/[.+^${}()|]/g, '\\$&')
+      re += `[${cls}]`
+      i = j
+    } else if (c === '\\' && i + 1 < glob.length) re += literal(glob[++i])
+    else re += literal(c)
   }
   return new RegExp(`^${re}$`)
 }
