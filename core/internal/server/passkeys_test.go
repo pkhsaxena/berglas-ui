@@ -518,3 +518,16 @@ func TestSetupLinkAddsOnlyTheFirstPasskey(t *testing.T) {
 		t.Fatalf("second passkey: %v, count %d", err, p.Count())
 	}
 }
+
+func TestSignInPromptFloodCantBlockSignIn(t *testing.T) {
+	h, _ := newPasskeyServer(t)
+	k, signedIn := registered(t, h)
+	flood := &pkClient{t: t, h: h}
+	for range maxPending + 10 {
+		flood.want(flood.do(http.MethodPost, pkHost, "/api/auth/login/begin", ""), http.StatusOK, "flood")
+	}
+	c := &pkClient{t: t, h: h}
+	c.want(c.signIn(k), http.StatusOK, "sign in after a flood")
+	// the flood didn't use up the register prompts either
+	signedIn.begin("/api/auth/register/begin", `{"name":"another"}`)
+}

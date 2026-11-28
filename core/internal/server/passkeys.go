@@ -49,7 +49,9 @@ const (
 	setupTTL = 30 * time.Minute
 	// ceremonyTTL is how long the browser has to answer a passkey prompt.
 	ceremonyTTL = 5 * time.Minute
-	// maxPending caps unfinished prompts held in memory.
+	// maxPending caps unfinished prompts of each kind (sign-in, register)
+	// held in memory. A full sign-in list drops its oldest: anyone can start
+	// one, so refusing would let a flood block the real sign-in.
 	maxPending = 64
 	maxNameLen = 64
 )
@@ -365,13 +367,24 @@ func (si *signIn) start(c ceremony) (string, error) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
 	now := time.Now()
+	n, oldest := 0, ""
 	for id, old := range si.ceremonies {
-		if now.After(old.expires) {
+		switch {
+		case now.After(old.expires):
 			delete(si.ceremonies, id)
+		case old.register == c.register:
+			n++
+			if oldest == "" || old.expires.Before(si.ceremonies[oldest].expires) {
+				oldest = id
+			}
 		}
 	}
-	if len(si.ceremonies) >= maxPending {
-		return "", errors.New("too many passkey prompts open; wait a few minutes")
+	if n >= maxPending {
+		if c.register {
+			// only a signed-in browser (or the setup link) can start these
+			return "", errors.New("too many passkey prompts open; wait a few minutes")
+		}
+		delete(si.ceremonies, oldest)
 	}
 	id := randomID()
 	si.ceremonies[id] = c
