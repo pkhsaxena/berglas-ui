@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,10 +17,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	"github.com/go-webauthn/webauthn/webauthn"
 
 	"berglas-ui/core/internal/config"
 	"berglas-ui/core/internal/secrets"
@@ -476,5 +479,42 @@ func TestPasskeySignInRefusesACounterGoingBack(t *testing.T) {
 	c2 := &pkClient{t: t, h: h2}
 	for i := range 2 {
 		c2.want(c2.signIn(k2), http.StatusOK, fmt.Sprintf("synced sign-in %d", i))
+	}
+}
+
+func TestSetupLinkAddsOnlyTheFirstPasskey(t *testing.T) {
+	p, err := LoadPasskeys(filepath.Join(t.TempDir(), "passkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// two setup browsers that both passed the earlier check, finishing together
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- p.add(fmt.Sprint(i), webauthn.Credential{ID: []byte{byte(i)}}, true)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	var ok, refused int
+	for err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, errNotFirst):
+			refused++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || refused != 1 || p.Count() != 1 {
+		t.Fatalf("ok %d refused %d count %d: want one passkey", ok, refused, p.Count())
+	}
+	// a signed-in browser adds more
+	if err := p.add("more", webauthn.Credential{ID: []byte{9}}, false); err != nil || p.Count() != 2 {
+		t.Fatalf("second passkey: %v, count %d", err, p.Count())
 	}
 }

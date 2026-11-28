@@ -158,9 +158,15 @@ func (p *Passkeys) user() *passkeyUser {
 	return u
 }
 
-func (p *Passkeys) add(name string, c webauthn.Credential) error {
+// add saves a new passkey. first: it comes from the setup link, which may
+// only add the first one; checked here, under the lock, so two setup
+// browsers finishing at once can't both add one.
+func (p *Passkeys) add(name string, c webauthn.Credential, first bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if first && len(p.data.Passkeys) > 0 {
+		return errNotFirst
+	}
 	now := time.Now().UTC()
 	next := append(append([]storedPasskey(nil), p.data.Passkeys...), storedPasskey{Name: name, Created: now, LastUsed: now, Credential: c})
 	return p.saveLocked(next)
@@ -185,6 +191,7 @@ func (p *Passkeys) used(c webauthn.Credential) error {
 var (
 	errNoPasskey   = errors.New("no such passkey")
 	errLastPasskey = errors.New("this is the only passkey: add another one first, so you can still sign in")
+	errNotFirst    = errors.New("a passkey is already registered: sign in with it to add more")
 )
 
 func (p *Passkeys) remove(id string) error {
@@ -620,7 +627,11 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "passkey", "the new passkey didn't check out: "+err.Error())
 		return
 	}
-	if err := s.Passkeys.add(c.name, *cred); err != nil {
+	if err := s.Passkeys.add(c.name, *cred, sess.setup); err != nil {
+		if errors.Is(err, errNotFirst) {
+			writeError(w, http.StatusConflict, "registered", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "passkey", "couldn't save "+s.Passkeys.Path()+": "+err.Error())
 		return
 	}
