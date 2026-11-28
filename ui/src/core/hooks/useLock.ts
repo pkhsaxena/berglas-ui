@@ -15,6 +15,23 @@ export const SIGNED_IN_CHECK_MS = 30_000
 
 const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
 
+/** The last input in any tab of this browser (storage is shared by the origin's tabs). */
+const ACTIVITY_KEY = 'berglas-ui:last-activity'
+export function noteActivity(now = Date.now()) {
+  try {
+    localStorage.setItem(ACTIVITY_KEY, String(now))
+  } catch {
+    // no storage (a private window, blocked site data): each tab counts its own input
+  }
+}
+export function lastActivity(): number {
+  try {
+    return Number(localStorage.getItem(ACTIVITY_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
 /**
  * Locks the ui: after `minutes` without input (0 = never), or on demand
  * (lock(), the 'lock' command). While locked, <html data-locked> lets the
@@ -127,9 +144,23 @@ export function useLock(minutes: number, active = true) {
 
   useEffect(() => {
     if (!minutes || locked) return
+    const ms = minutes * 60_000
+    let noted = 0
+    // the tabs of a browser share one session, so idle means no input in any
+    // of them: a tab whose time is up waits for the others' latest input
+    const fire = () => {
+      const since = Date.now() - lastActivity()
+      if (since < ms) timer.current = window.setTimeout(fire, ms - since)
+      else lockAs('idle')
+    }
     const arm = () => {
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => lockAs('idle'), minutes * 60_000)
+      timer.current = window.setTimeout(fire, ms)
+      const now = Date.now()
+      if (now - noted > 1000) {
+        noted = now
+        noteActivity(now)
+      }
     }
     arm()
     for (const e of ACTIVITY) window.addEventListener(e, arm, { passive: true })
