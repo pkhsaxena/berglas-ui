@@ -482,6 +482,30 @@ func TestPasskeySignInRefusesACounterGoingBack(t *testing.T) {
 	}
 }
 
+// Two sign-ins validated against the same stored count: the one that saves
+// last mustn't lower the count, or a copied key could pass with it.
+func TestPasskeyCounterNeverGoesDown(t *testing.T) {
+	p, err := LoadPasskeys(filepath.Join(t.TempDir(), "passkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := func(n uint32) webauthn.Credential {
+		return webauthn.Credential{ID: []byte{1}, Authenticator: webauthn.Authenticator{SignCount: n}}
+	}
+	if err := p.add("key", cred(4), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.used(cred(6)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.used(cred(5)); !errors.Is(err, errCounterBack) {
+		t.Fatalf("a sign-in at 5 after 6: %v, want errCounterBack", err)
+	}
+	if got := p.user().creds[0].Authenticator.SignCount; got != 6 {
+		t.Fatalf("stored count %d, want 6", got)
+	}
+}
+
 func TestSetupLinkAddsOnlyTheFirstPasskey(t *testing.T) {
 	p, err := LoadPasskeys(filepath.Join(t.TempDir(), "passkeys.json"))
 	if err != nil {

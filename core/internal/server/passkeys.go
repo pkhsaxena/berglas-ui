@@ -175,12 +175,19 @@ func (p *Passkeys) add(name string, c webauthn.Credential, first bool) error {
 }
 
 // used records a sign-in: the authenticator's new counters and the time.
+// A key that counts its uses must report more than the stored count, checked
+// here under the lock: two sign-ins validated against the same stored count
+// can't both pass, or lower it, so a copied key can't slip in between.
 func (p *Passkeys) used(c webauthn.Credential) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := append([]storedPasskey(nil), p.data.Passkeys...)
 	for i := range next {
 		if bytes.Equal(next[i].Credential.ID, c.ID) {
+			had, now := next[i].Credential.Authenticator.SignCount, c.Authenticator.SignCount
+			if (had != 0 || now != 0) && now <= had {
+				return errCounterBack
+			}
 			next[i].Credential.Authenticator = c.Authenticator
 			next[i].Credential.Flags = c.Flags
 			next[i].LastUsed = time.Now().UTC()
@@ -194,6 +201,7 @@ var (
 	errNoPasskey   = errors.New("no such passkey")
 	errLastPasskey = errors.New("this is the only passkey: add another one first, so you can still sign in")
 	errNotFirst    = errors.New("a passkey is already registered: sign in with it to add more")
+	errCounterBack = errors.New("this passkey's use counter went backwards, which can mean it was copied. Sign in with another passkey, and remove this one in Settings if you can't explain it.")
 )
 
 func (p *Passkeys) remove(id string) error {
@@ -558,6 +566,11 @@ func (s *Server) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Passkeys.used(*cred); err != nil {
+		if errors.Is(err, errCounterBack) {
+			s.log.Warn("passkey sign-in refused: its use counter went backwards, so it may have been copied", "passkey", credID(cred.ID))
+			writeError(w, http.StatusUnauthorized, "passkey", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "passkey", "signed in, but couldn't save "+s.Passkeys.Path()+": "+err.Error())
 		return
 	}
