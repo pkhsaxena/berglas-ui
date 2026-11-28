@@ -63,8 +63,10 @@ export function useLock(minutes: number, active = true) {
   /** a lock that couldn't end the session: unlocking ends it first (the value: everywhere) */
   const endFirst = useRef<boolean | null>(null)
 
+  // asked again once the app is signed in and loaded, if the first ask failed
+  // (the core was restarting): until known, a sign-out elsewhere isn't watched
   useEffect(() => {
-    if (inDesktop()) return
+    if (inDesktop() || passkeysOnNow.current !== null) return
     authState().then(
       (a) => {
         passkeysOnNow.current = a.passkeys
@@ -72,7 +74,7 @@ export function useLock(minutes: number, active = true) {
       },
       () => setPasskeysOn(null),
     )
-  }, [])
+  }, [active])
 
   const lockHere = useCallback((reason: LockReason, everywhere = false) => {
     setError('')
