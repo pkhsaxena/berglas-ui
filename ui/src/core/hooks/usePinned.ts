@@ -45,9 +45,12 @@ export function usePinnedPane(pinned: Pinned, onValue: (p: Pinned, value: Reveal
   const [error, setError] = useState('')
   /** bumped by hide: a decrypt that started before it is dropped */
   const revealSeq = useRef(0)
+  /** a reveal is decrypting (busy is also set by copy) */
+  const revealing = useRef(false)
 
   const reveal = async () => {
     const seq = ++revealSeq.current
+    revealing.current = true
     setBusy(true)
     setError('')
     try {
@@ -55,9 +58,12 @@ export function usePinnedPane(pinned: Pinned, onValue: (p: Pinned, value: Reveal
       if (seq !== revealSeq.current) return // hidden while it decrypted
       onValue(pinned, value)
     } catch (e) {
-      setError(errText(e))
+      if (seq === revealSeq.current) setError(errText(e))
     } finally {
-      setBusy(false)
+      if (seq === revealSeq.current) {
+        revealing.current = false
+        setBusy(false)
+      }
     }
   }
 
@@ -78,6 +84,11 @@ export function usePinnedPane(pinned: Pinned, onValue: (p: Pinned, value: Reveal
 
   const hide = () => {
     revealSeq.current++
+    // a reveal still decrypting is dropped: it no longer holds busy
+    if (revealing.current) {
+      revealing.current = false
+      setBusy(false)
+    }
     onHide(pinned)
   }
 

@@ -55,9 +55,16 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
   const timer = useRef<number | undefined>(undefined)
   /** bumped by hide (and so a version switch): a decrypt that started before it is dropped */
   const revealSeq = useRef(0)
+  /** a reveal is decrypting (busy is also set by copy) */
+  const revealing = useRef(false)
 
   const hide = useCallback(() => {
     revealSeq.current++
+    // a reveal still decrypting is dropped: it no longer holds busy
+    if (revealing.current) {
+      revealing.current = false
+      setBusy(false)
+    }
     window.clearTimeout(timer.current)
     setRevealed(null)
   }, [])
@@ -101,6 +108,7 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
 
   const reveal = async () => {
     const seq = ++revealSeq.current
+    revealing.current = true
     setBusy(true)
     setError('')
     try {
@@ -110,9 +118,13 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
       window.clearTimeout(timer.current)
       timer.current = scheduleHide(settings.revealSeconds, () => setRevealed(null))
     } catch (e) {
-      setError(errText(e))
+      // a dropped reveal's error isn't about what's on screen now
+      if (seq === revealSeq.current) setError(errText(e))
     } finally {
-      setBusy(false)
+      if (seq === revealSeq.current) {
+        revealing.current = false
+        setBusy(false)
+      }
     }
   }
 

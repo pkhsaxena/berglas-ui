@@ -28,6 +28,7 @@ export function useVersionDiff(base: Ref, versions: Secret[] | null) {
 
   const clear = useCallback(() => {
     runSeq.current++
+    setBusy(false) // a diff still decrypting is dropped
     window.clearTimeout(timer.current)
     setResult(null)
   }, [])
@@ -57,9 +58,10 @@ export function useVersionDiff(base: Ref, versions: Secret[] | null) {
       window.clearTimeout(timer.current)
       timer.current = scheduleHide(settings.revealSeconds, () => setResult(null))
     } catch (e) {
-      setError(errText(e))
+      // a dropped run's error isn't about the versions picked now
+      if (seq === runSeq.current) setError(errText(e))
     } finally {
-      setBusy(false)
+      if (seq === runSeq.current) setBusy(false)
     }
   }
 
