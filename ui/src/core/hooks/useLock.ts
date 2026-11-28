@@ -33,6 +33,32 @@ export function lastActivity(): number {
 }
 
 /**
+ * A lock that couldn't end the session on the core, kept for pages loaded
+ * after it (a reload, a new tab): they start locked and end the session
+ * before asking for the passkey. The value: it was to end every browser's.
+ */
+const UNENDED_KEY = 'berglas-ui:session-not-ended'
+export function noteUnended(everywhere: boolean | null) {
+  try {
+    if (everywhere === null) localStorage.removeItem(UNENDED_KEY)
+    else localStorage.setItem(UNENDED_KEY, everywhere ? '1' : '0')
+  } catch {
+    // no storage: only the page that locked knows
+  }
+}
+export function unended(): boolean | null {
+  try {
+    const v = localStorage.getItem(UNENDED_KEY)
+    return v === null ? null : v === '1'
+  } catch {
+    return null
+  }
+}
+
+/** How often a lock that couldn't end the session tries again. */
+const END_RETRY_MS = 10_000
+
+/**
  * Locks the ui: after `minutes` without input (0 = never), or on demand
  * (lock(), the 'lock' command). While locked, <html data-locked> lets the
  * skin hide everything but its lock screen; the page stays as it was
@@ -48,12 +74,14 @@ export function lastActivity(): number {
  * signed in and loaded, so a 401 means the session ended under it.
  */
 export function useLock(minutes: number, active = true) {
-  const [locked, setLocked] = useState(false)
-  const [error, setError] = useState('')
+  /** a lock from before this page loaded that couldn't end the session */
+  const [left] = useState(() => (inDesktop() ? null : unended()))
+  const [locked, setLocked] = useState(left !== null)
+  const [error, setError] = useState(left !== null ? "The last lock couldn't end the session. Unlocking ends it first, then asks for your passkey." : '')
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<LockReason>('you')
   /** this lock ended the session, so unlocking needs a passkey; null while the core is asked */
-  const [passkey, setPasskey] = useState<boolean | null>(false)
+  const [passkey, setPasskey] = useState<boolean | null>(left !== null)
   /** the core confirmed the session ended: nothing can read secrets until unlocked */
   const [ended, setEnded] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -63,7 +91,7 @@ export function useLock(minutes: number, active = true) {
   const [passkeysOn, setPasskeysOn] = useState<boolean | null>(null)
   const passkeysOnNow = useRef<boolean | null>(null)
   /** a lock that couldn't end the session: unlocking ends it first (the value: everywhere) */
-  const endFirst = useRef<boolean | null>(null)
+  const [endFirst, setEndFirst] = useState<boolean | null>(left)
 
   // asked again once the app is signed in and loaded, if the first ask failed
   // (the core was restarting): until known, a sign-out elsewhere isn't watched
@@ -85,25 +113,28 @@ export function useLock(minutes: number, active = true) {
     if (inDesktop()) return
     setPasskey(null)
     setEnded(false)
-    endFirst.current = null
+    setEndFirst(null)
     endSession(everywhere).then(
       (ok) => {
         setPasskey(ok)
         setEnded(ok)
+        noteUnended(null)
       },
       (e) => {
-      const why = e instanceof Error ? e.message : String(e)
-      // the core said it has no passkeys: the lock can only hide the screen
-      if (passkeysOnNow.current === false) {
-        setPasskey(false)
-        setError(`couldn't end the session — ${why}`)
-        return
-      }
-      // the session may still be alive, so unlocking must not be a plain
-      // click: it ends the session first, then asks for the passkey
-      endFirst.current = everywhere
-      setPasskey(true)
-      setError(`couldn't end the session — ${why}. It may still be signed in: unlocking ends it first, then asks for your passkey.`)
+        const why = e instanceof Error ? e.message : String(e)
+        // the core said it has no passkeys: the lock can only hide the screen
+        if (passkeysOnNow.current === false) {
+          setPasskey(false)
+          setError(`couldn't end the session — ${why}`)
+          return
+        }
+        // the session may still be alive, so unlocking must not be a plain
+        // click (here, or in a page loaded later): it ends the session
+        // first, then asks for the passkey. It's also tried again meanwhile.
+        setEndFirst(everywhere)
+        noteUnended(everywhere)
+        setPasskey(true)
+        setError(`couldn't end the session — ${why}. It may still be signed in: unlocking ends it first, then asks for your passkey.`)
       },
     )
   }, [])
@@ -120,7 +151,7 @@ export function useLock(minutes: number, active = true) {
 
   /** The core already ended this browser's session: show the lock screen, nothing to end. */
   const lockedElsewhere = useCallback(() => {
-    endFirst.current = null
+    setEndFirst(null)
     setEnded(true)
     setError('')
     setWhy('elsewhere')
@@ -225,6 +256,25 @@ export function useLock(minutes: number, active = true) {
     }
   }, [watching, lockedElsewhere])
 
+  // a lock that couldn't end the session keeps trying, so the session
+  // doesn't stay usable while the screen is locked
+  useEffect(() => {
+    if (!locked || endFirst === null || busy) return
+    const every = window.setInterval(() => {
+      endSession(endFirst).then(
+        (ok) => {
+          setEndFirst(null)
+          noteUnended(null)
+          setError('')
+          setEnded(ok)
+          if (!ok) setPasskey(false) // the core has no passkeys: nothing to sign in to
+        },
+        () => {}, // still unreachable: the error shown says so
+      )
+    }, END_RETRY_MS)
+    return () => window.clearInterval(every)
+  }, [locked, endFirst, busy])
+
   const unlock = async () => {
     if (busy || passkey === null) return // a prompt is up, or the lock is still ending the session
     if (!secure && !passkey) return setLocked(false)
@@ -232,11 +282,12 @@ export function useLock(minutes: number, active = true) {
     setError('')
     try {
       if (passkey) {
-        if (endFirst.current !== null) {
+        if (endFirst !== null) {
           // a throw here (the core still unreachable) leaves it locked
-          const ended = await endSession(endFirst.current)
-          endFirst.current = null
-          if (!ended) {
+          const done = await endSession(endFirst)
+          setEndFirst(null)
+          noteUnended(null)
+          if (!done) {
             // the core has no passkeys after all: nothing to sign in to
             setPasskey(false)
             setLocked(false)
