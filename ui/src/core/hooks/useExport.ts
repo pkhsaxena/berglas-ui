@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { Ref } from '../api'
+import { useEffect, useState } from 'react'
+import { type Ref, refString } from '../api'
 import { saveToFile } from '../exportfile'
 import { protectedFor, useSettings, typedConfirm } from '../settings'
 import { errText } from './useApp'
@@ -7,9 +7,9 @@ import { errText } from './useApp'
 /**
  * "Save to file…": a confirmation step first (the file holds the value as
  * plain text), with the confirm word typed for protected secrets. `ref` names the
- * exact version shown.
+ * exact version shown; `shown`: its value is on screen.
  */
-export function useExport(ref: Ref, onDone: (msg: string) => void) {
+export function useExport(ref: Ref, onDone: (msg: string) => void, shown = true) {
   const settings = useSettings()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -17,13 +17,22 @@ export function useExport(ref: Ref, onDone: (msg: string) => void) {
   const [error, setError] = useState('')
   const isProtected = protectedFor(settings, ref)
   const confirmed = !isProtected || typedConfirm(typed)
+  // a confirmation is for the value on screen: hiding it, or another version, asks again
+  const target = refString(ref)
+  useEffect(() => {
+    setOpen(false)
+    setTyped('')
+  }, [target, shown])
 
   const start = () => {
     setOpen(true)
     setTyped('')
     setError('')
   }
-  const cancel = () => setOpen(false)
+  const cancel = () => {
+    setOpen(false)
+    setTyped('')
+  }
 
   const save = async () => {
     if (!confirmed) return

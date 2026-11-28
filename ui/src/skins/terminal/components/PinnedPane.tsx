@@ -31,7 +31,7 @@ export function PinnedPane({ pinned, group, onUnpin, onCopy, onValue, onHide, on
   const stamp = useStamp()
   const tone = toneOfSecret(pinned.ref.name, group)
   const p = usePinnedPane(pinned, onValue, onHide, onToast)
-  const x = useExport(pinned.ref, onToast)
+  const x = useExport(pinned.ref, onToast, !!pinned.value)
   const { secret, value } = pinned
 
   return (

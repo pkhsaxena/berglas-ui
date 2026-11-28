@@ -69,7 +69,7 @@ export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDir
   }, [dirty, base.name])
   // the exact version on screen, so the file holds what was revealed
   const shownRef: Ref = { ...base, version: shown ? versionOf(shown) : undefined }
-  const x = useExport(shownRef, onToast)
+  const x = useExport(shownRef, onToast, !!revealed)
   // a dropped file opens the editor with its text as the draft; the review is the confirmation
   useEffect(() => {
     if (!dropped) return
