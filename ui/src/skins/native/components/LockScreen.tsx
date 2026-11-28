@@ -22,13 +22,15 @@ export function LockScreen({ l }: { l: LockState }) {
           {l.mode === 'touchid' ? 'Unlock with Touch ID…' : l.mode === 'passkey' ? 'Unlock with passkey…' : 'Unlock'}
         </button>
         {l.busy && <span className="muted small">{l.mode === 'passkey' ? 'Waiting for the passkey…' : 'Waiting for Touch ID…'}</span>}
-        {l.mode === 'passkey' && !l.busy && (
+        {/* only once the core said the session ended: a failed sign-out shows its error instead */}
+        {l.mode === 'passkey' && !l.busy && l.ended && (
           <span className="muted small">
             {l.why !== 'you'
               ? 'This browser is signed out: nothing here can read your secrets until you unlock.'
               : 'Every browser is signed out: nothing can read your secrets until a passkey unlocks.'}
           </span>
         )}
+        {l.mode === 'passkey' && !l.busy && !l.ended && !l.error && <span className="muted small">{'Ending the session…'}</span>}
         {l.mode === 'none' && <span className="muted small">This only hides the screen: berglas-ui runs without passkeys.</span>}
         {l.error && <span className="bad-text small">{l.error}</span>}
       </div>

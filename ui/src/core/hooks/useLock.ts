@@ -54,6 +54,8 @@ export function useLock(minutes: number, active = true) {
   const [why, setWhy] = useState<LockReason>('you')
   /** this lock ended the session, so unlocking needs a passkey; null while the core is asked */
   const [passkey, setPasskey] = useState<boolean | null>(false)
+  /** the core confirmed the session ended: nothing can read secrets until unlocked */
+  const [ended, setEnded] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const channel = useRef<BroadcastChannel | null>(null)
   const secure = desktopCanAuthenticate()
@@ -82,8 +84,14 @@ export function useLock(minutes: number, active = true) {
     setLocked(true)
     if (inDesktop()) return
     setPasskey(null)
+    setEnded(false)
     endFirst.current = null
-    endSession(everywhere).then(setPasskey, (e) => {
+    endSession(everywhere).then(
+      (ok) => {
+        setPasskey(ok)
+        setEnded(ok)
+      },
+      (e) => {
       const why = e instanceof Error ? e.message : String(e)
       // the core said it has no passkeys: the lock can only hide the screen
       if (passkeysOnNow.current === false) {
@@ -95,8 +103,9 @@ export function useLock(minutes: number, active = true) {
       // click: it ends the session first, then asks for the passkey
       endFirst.current = everywhere
       setPasskey(true)
-      setError(`couldn't end the session — ${why}. Unlocking ends it first, then asks for your passkey.`)
-    })
+      setError(`couldn't end the session — ${why}. It may still be signed in: unlocking ends it first, then asks for your passkey.`)
+      },
+    )
   }, [])
 
   /** Lock now ends every browser's session; locking when idle only this one's. */
@@ -112,6 +121,7 @@ export function useLock(minutes: number, active = true) {
   /** The core already ended this browser's session: show the lock screen, nothing to end. */
   const lockedElsewhere = useCallback(() => {
     endFirst.current = null
+    setEnded(true)
     setError('')
     setWhy('elsewhere')
     setPasskey(true)
@@ -254,7 +264,7 @@ export function useLock(minutes: number, active = true) {
   const mode: UnlockWith = secure ? 'touchid' : passkey === false ? 'none' : 'passkey'
   /** how unlocking will check it's you, known before locking (for hints) */
   const unlockWith: UnlockWith = secure ? 'touchid' : passkeysOn ? 'passkey' : 'none'
-  return { locked, lock, unlock, mode, unlockWith, why, busy, error, minutes }
+  return { locked, lock, unlock, mode, unlockWith, why, busy, error, minutes, ended }
 }
 
 export type LockState = ReturnType<typeof useLock>
