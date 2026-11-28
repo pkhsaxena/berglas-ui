@@ -204,6 +204,18 @@ var (
 	errCounterBack = errors.New("this passkey's use counter went backwards, which can mean it was copied. Sign in with another passkey, and remove this one in Settings if you can't explain it.")
 )
 
+// has reports whether the passkey with this id is registered.
+func (p *Passkeys) has(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, k := range p.data.Passkeys {
+		if credID(k.Credential.ID) == id {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Passkeys) remove(id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -578,6 +590,13 @@ func (s *Server) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		s.signIn.drop(old)
 	}
 	id := s.signIn.newSession(session{expires: time.Now().Add(sessionTTL), cred: credID(cred.ID)})
+	// removing a passkey removes it, then drops its sessions: if it went
+	// after used() above, that drop may have run before this session existed
+	if !s.Passkeys.has(credID(cred.ID)) {
+		s.signIn.drop(id)
+		writeError(w, http.StatusUnauthorized, "passkey", "that passkey was just removed")
+		return
+	}
 	s.setSessionCookie(w, r, id, sessionTTL)
 	s.log.Info("signed in with a passkey")
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

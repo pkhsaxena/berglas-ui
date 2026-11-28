@@ -504,6 +504,9 @@ func TestPasskeyCounterNeverGoesDown(t *testing.T) {
 	if got := p.user().creds[0].Authenticator.SignCount; got != 6 {
 		t.Fatalf("stored count %d, want 6", got)
 	}
+	if !p.has(credID([]byte{1})) || p.has(credID([]byte{2})) {
+		t.Fatal("has")
+	}
 }
 
 func TestSetupLinkAddsOnlyTheFirstPasskey(t *testing.T) {
