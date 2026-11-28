@@ -163,6 +163,12 @@ func TestDesktopSaveWritesPrivateFileAndAudits(t *testing.T) {
 		t.Fatalf("protected with confirm: %d %s", rec.Code, rec.Body)
 	}
 
+	// a Secret Manager project number would get past protect rules set for
+	// the project's ID, even with the header
+	if rec := desk(h, http.MethodPost, "/api/desktop/save", `{"backend":"sm","parent":"123456789012","name":"orders-prod-env"}`, ConfirmHeader, "orders-prod-env"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "project_number") {
+		t.Fatalf("project number: %d %s", rec.Code, rec.Body)
+	}
+
 	// cancelled: nothing written
 	d.saveTo = ""
 	if rec := desk(h, http.MethodPost, "/api/desktop/save", `{"backend":"storage","parent":"demo-bucket","name":"tls-cert"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "cancelled") {

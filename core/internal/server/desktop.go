@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"berglas-ui/core/internal/config"
 	"berglas-ui/core/internal/secrets"
 )
 
@@ -158,6 +159,11 @@ func (s *Server) DesktopHandler(d Desktop) http.Handler {
 	mux.HandleFunc("POST /api/desktop/save", func(w http.ResponseWriter, r *http.Request) {
 		var in secrets.Ref
 		if !decode(w, r, &in) {
+			return
+		}
+		// by number, a project would slip past the protect rules set for its ID
+		if in.Backend == secrets.SecretManager && config.IsProjectNumber(in.Parent) {
+			writeError(w, http.StatusBadRequest, "project_number", in.Parent+" is a project number: save with the project's ID, so the protect rules apply")
 			return
 		}
 		if s.cfg.Get().ProtectedFor(string(in.Backend), in.Parent, in.Name) && r.Header.Get(ConfirmHeader) != in.Name {
