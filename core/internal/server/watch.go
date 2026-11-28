@@ -30,8 +30,12 @@ type Change struct {
 }
 
 type watcher struct {
-	mu      sync.Mutex
-	seen    map[string]string // ref key -> latest version id ("-" when deleted)
+	mu   sync.Mutex
+	seen map[string]string // ref key -> latest version id ("-" when deleted)
+	// stamps counts the writes to seen per key. A check drops its result when
+	// the stamp moved while it was fetching: a save (markSeen) or another
+	// check stored something meanwhile, and the result may be older than it.
+	stamps  map[string]uint64
 	changes map[string]Change
 	notify  func(Change)
 	checked time.Time
@@ -40,7 +44,9 @@ type watcher struct {
 func refKey(backend, parent, name string) string { return backend + ":" + parent + "/" + name }
 
 func (s *Server) watch() *watcher {
-	s.watchOnce.Do(func() { s.watcher = &watcher{seen: map[string]string{}, changes: map[string]Change{}} })
+	s.watchOnce.Do(func() {
+		s.watcher = &watcher{seen: map[string]string{}, stamps: map[string]uint64{}, changes: map[string]Change{}}
+	})
 	return s.watcher
 }
 
@@ -71,6 +77,10 @@ func (s *Server) CheckWatched(ctx context.Context) []Change {
 	w := s.watch()
 	var found []Change
 	for _, r := range s.cfg.Get().Watch {
+		key := refKey(r.Backend, r.Parent, r.Name)
+		w.mu.Lock()
+		stamp := w.stamps[key]
+		w.mu.Unlock()
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		versions, err := s.svc.Versions(ctx, secrets.Ref{Backend: secrets.Backend(r.Backend), Parent: r.Parent, Name: r.Name})
 		cancel()
@@ -84,10 +94,16 @@ func (s *Server) CheckWatched(ctx context.Context) []Change {
 			s.log.Warn("watch: could not check", "name", r.Name, "err", err)
 			continue
 		}
-		key := refKey(r.Backend, r.Parent, r.Name)
 		w.mu.Lock()
+		if w.stamps[key] != stamp {
+			// seen changed while this check fetched: this result may be the
+			// older one, and storing it would report a save as a change
+			w.mu.Unlock()
+			continue
+		}
 		before, known := w.seen[key]
 		w.seen[key] = latest
+		w.stamps[key]++
 		var changed *Change
 		if known && before != latest {
 			c := Change{Backend: r.Backend, Parent: r.Parent, Name: r.Name, At: time.Now()}
@@ -129,6 +145,7 @@ func (s *Server) markSeen(backend, parent, name, version string) {
 	key := refKey(backend, parent, name)
 	if _, watched := w.seen[key]; watched || s.isWatched(backend, parent, name) {
 		w.seen[key] = version
+		w.stamps[key]++
 	}
 }
 

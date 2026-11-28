@@ -77,3 +77,51 @@ func get(h http.Handler, path string) *httptest.ResponseRecorder {
 	h.ServeHTTP(rec, r)
 	return rec
 }
+
+// slowVersions runs afterFetch once, between fetching the versions and
+// returning them: a save landing while a check is in flight.
+type slowVersions struct {
+	secrets.Store
+	afterFetch func()
+}
+
+func (s *slowVersions) Versions(ctx context.Context, r secrets.Ref) ([]secrets.Secret, error) {
+	v, err := s.Store.Versions(ctx, r)
+	if f := s.afterFetch; f != nil {
+		s.afterFetch = nil
+		f()
+	}
+	return v, err
+}
+
+func TestWatcherKeepsOwnSaveDuringCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	body := "watch:\n  - {backend: storage, parent: demo-bucket, name: orders-dev-env}\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &slowVersions{Store: secrets.NewDemo()}
+	s := New(testToken, store, cfg, nil, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Demo = true
+	var notified []Change
+	s.watch().notify = func(c Change) { notified = append(notified, c) }
+	ctx := context.Background()
+	h := s.Handler()
+
+	s.CheckWatched(ctx) // records the current version
+	// our own save lands after the check fetched the old version
+	store.afterFetch = func() {
+		if rec := post(h, "/api/secrets/update", `{"backend":"storage","parent":"demo-bucket","name":"orders-dev-env","plaintext":"QT0zCg=="}`); rec.Code != http.StatusOK {
+			t.Fatalf("update: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for i := range 2 {
+		if got := s.CheckWatched(ctx); len(got) != 0 || len(notified) != 0 {
+			t.Fatalf("check %d reported our own save: %+v notified %+v", i, got, notified)
+		}
+	}
+}
