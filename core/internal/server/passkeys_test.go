@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -35,6 +36,7 @@ type softKey struct {
 	key    *ecdsa.PrivateKey
 	user   []byte // the user handle it was registered for
 	origin string
+	count  uint32 // the use counter a sign-in reports (synced passkeys: 0)
 }
 
 func newSoftKey(t *testing.T) *softKey {
@@ -103,7 +105,7 @@ func (k *softKey) get(t *testing.T, options json.RawMessage) []byte {
 		t.Fatal(err)
 	}
 	cd := clientData("webauthn.get", o.Challenge, k.origin)
-	auth := append(append([]byte{}, rpHash()...), 0x01|0x04, 0, 0, 0, 0)
+	auth := binary.BigEndian.AppendUint32(append(append([]byte{}, rpHash()...), 0x01|0x04), k.count)
 	h := sha256.Sum256(cd)
 	digest := sha256.Sum256(append(append([]byte{}, auth...), h[:]...))
 	sig, err := ecdsa.SignASN1(rand.Reader, k.key, digest[:])
@@ -440,5 +442,39 @@ func TestSignOutEverywhere(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "signed out everywhere (lock)") {
 		t.Fatalf("not logged: %s", logs.String())
+	}
+}
+
+// registered signs up one passkey through the setup link and returns it with
+// its now signed-in browser.
+func registered(t *testing.T, h http.Handler) (*softKey, *pkClient) {
+	t.Helper()
+	c := &pkClient{t: t, h: h}
+	c.want(c.do(http.MethodGet, pkHost, "/auth?token="+testToken, ""), http.StatusSeeOther, "setup link")
+	k := newSoftKey(t)
+	c.want(c.register(k, "key"), http.StatusOK, "register")
+	return k, c
+}
+
+func TestPasskeySignInRefusesACounterGoingBack(t *testing.T) {
+	h, _ := newPasskeyServer(t)
+	k, _ := registered(t, h)
+	c := &pkClient{t: t, h: h}
+	k.count = 5
+	c.want(c.signIn(k), http.StatusOK, "counter 5")
+	k.count = 3 // a copy of the key, behind the original
+	c = &pkClient{t: t, h: h}
+	c.want(c.signIn(k), http.StatusUnauthorized, "counter went back to 3")
+	if got := c.apiStatus(); got != http.StatusUnauthorized {
+		t.Fatalf("api after a refused sign-in: %d, want 401", got)
+	}
+	k.count = 6
+	c.want(c.signIn(k), http.StatusOK, "counter 6: the refused sign-in stored nothing")
+	// synced passkeys always report 0, and stay fine
+	h2, _ := newPasskeyServer(t)
+	k2, _ := registered(t, h2)
+	c2 := &pkClient{t: t, h: h2}
+	for i := range 2 {
+		c2.want(c2.signIn(k2), http.StatusOK, fmt.Sprintf("synced sign-in %d", i))
 	}
 }

@@ -150,7 +150,10 @@ func (p *Passkeys) user() *passkeyUser {
 	defer p.mu.Unlock()
 	u := &passkeyUser{id: p.data.UserID}
 	for _, k := range p.data.Passkeys {
-		u.creds = append(u.creds, k.Credential)
+		c := k.Credential
+		// a warning stored by an older version: only this sign-in's counts
+		c.Authenticator.CloneWarning = false
+		u.creds = append(u.creds, c)
 	}
 	return u
 }
@@ -526,6 +529,12 @@ func (s *Server) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.Warn("passkey sign-in refused", "err", err)
 		writeError(w, http.StatusUnauthorized, "passkey", "that passkey isn't registered here")
+		return
+	}
+	if cred.Authenticator.CloneWarning {
+		// the key's use counter didn't go up: two copies of it may exist
+		s.log.Warn("passkey sign-in refused: its use counter went backwards, so it may have been copied", "passkey", credID(cred.ID))
+		writeError(w, http.StatusUnauthorized, "passkey", "this passkey's use counter went backwards, which can mean it was copied. Sign in with another passkey, and remove this one in Settings if you can't explain it.")
 		return
 	}
 	if err := s.Passkeys.used(*cred); err != nil {
