@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { diffValues, envDiff, lineDiff, matchAgainst, reapplyEnv, summarize, unquote } from './diff'
+import { diffValues, envDiff, lineDiff, matchAgainst, reapplyEnv, reapplyLosses, summarize, unquote } from './diff'
 
 test('reapplyEnv replays my key changes onto a newer version', () => {
   const original = 'A=1\nB=2\nC=3\n'
@@ -86,4 +86,15 @@ test('matchAgainst: matches apart from quoting', () => {
 test('matchAgainst lists the keys only the reference has sorted by key, whatever their order there', () => {
   const m = matchAgainst('A=1\n', 'A=1\nZETA=z\nkey_10=b\nKEY_2=a\nBETA=y\n')
   expect(m.missing.map((x) => x.key)).toEqual(['BETA', 'KEY_2', 'key_10', 'ZETA'])
+})
+
+test('reapplyLosses: key value changes carry, other edits do not', () => {
+  // changed, added mid-file, removed: all carried
+  expect(reapplyLosses('# c\nA=1\nB=2\nC=3\n', '# c\nA=10\nD=4\nB=2\n')).toEqual({ lines: [], deleted: 0 })
+  // a comment edited, export added, the first of a repeated key changed
+  expect(reapplyLosses('# old\nA=1\nB=2\nB=3\n', '# new\nexport A=1\nB=9\nB=3\n')).toEqual({ lines: [1, 2, 3], deleted: 0 })
+  // a comment deleted would come back
+  expect(reapplyLosses('# c\nA=1\n', 'A=1\n')).toEqual({ lines: [], deleted: 1 })
+  // order alone isn't counted
+  expect(reapplyLosses('A=1\nB=2\n', 'B=2\nA=1\n')).toEqual({ lines: [], deleted: 0 })
 })

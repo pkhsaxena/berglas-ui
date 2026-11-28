@@ -1,7 +1,7 @@
 // Diffs between two secret values: line by line for any text, and key by key
 // when both sides are .env files.
 import { diffLines } from 'diff'
-import { parseEnv, removeKey, setKey } from './envfile'
+import { type EnvLine, parseEnv, removeKey, setKey } from './envfile'
 import { compareKeys } from './envsort'
 
 export type DiffLine = { kind: 'add' | 'del' | 'same'; text: string }
@@ -105,6 +105,34 @@ export function reapplyEnv(original: string, draft: string, latest: string): { t
     text = c.kind === 'removed' ? removeKey(text, c.key) : setKey(text, c.key, c.after)
   }
   return { text, overlaps }
+}
+
+/**
+ * The edits from `original` to `draft` that reapplyEnv would drop: it only
+ * carries each key's (last) value, so a changed comment, an `export` added, or
+ * a change to an earlier line of a repeated key is lost. `lines`: the draft's
+ * lines it can't carry (1-based); `deleted`: lines the draft removed that it
+ * would put back. Moving lines around isn't counted. No values are returned.
+ */
+export function reapplyLosses(original: string, draft: string): { lines: number[]; deleted: number } {
+  const sig = (l: EnvLine) => (l.kind === 'pair' ? `${l.prefix.trim()}\0${l.key}\0${l.value}` : l.raw.trim())
+  const left = new Map<string, number>()
+  for (const l of parseEnv(reapplyEnv(original, draft, original).text)) {
+    const k = sig(l)
+    if (k) left.set(k, (left.get(k) ?? 0) + 1)
+  }
+  const lines: number[] = []
+  for (const l of parseEnv(draft)) {
+    const k = sig(l)
+    if (!k) continue
+    const n = left.get(k) ?? 0
+    if (n > 0) left.set(k, n - 1)
+    else lines.push(l.line)
+  }
+  // what's left of the replay is lines the draft changed (counted above) or deleted
+  let rest = 0
+  for (const n of left.values()) rest += n
+  return { lines, deleted: Math.max(0, rest - lines.length) }
 }
 
 /** Diffs two texts, adding the key view when both look like .env files. */

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, ApiError, encodeText, type Ref, type Secret, versionOf } from '../api'
-import { type Diff, diffValues, reapplyEnv } from '../diff'
+import { type Diff, diffValues, reapplyEnv, reapplyLosses } from '../diff'
 import { lintEnv } from '../envlint'
 import { compareKeys } from '../envsort'
 import { insertKeyAfter, isValidKey, looksLikeEnv, parseEnv, pastedPairs, removeLine, renameLine, setKey, setLineValue } from '../envfile'
@@ -231,6 +231,16 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
   const reapply = async () => {
     if (!loaded) return
     setError('')
+    // only key values carry over: keep the draft rather than drop other edits
+    const lost = reapplyLosses(loaded.text, draft)
+    if (lost.lines.length || lost.deleted) {
+      const parts = [
+        ...(lost.lines.length ? [`line${lost.lines.length > 1 ? 's' : ''} ${lost.lines.join(', ')}`] : []),
+        ...(lost.deleted ? [`${lost.deleted} deleted line${lost.deleted > 1 ? 's' : ''}`] : []),
+      ]
+      setError(`can't reapply: it only carries key values, and your edits to ${parts.join(' and ')} (comments, export, a repeated key) would be lost. Start over from the latest and make them again.`)
+      return
+    }
     try {
       const latest = await readValue({ ...base, version: undefined })
       if (latest.value.text === null) throw new Error('the latest version is binary')
