@@ -68,17 +68,17 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
 
 <img src="docs/screenshots/reveal.gif" alt="Opening a production .env secret, revealing it, filtering its keys to LOG_LEVEL and copying it; the clipboard clears in 30 seconds" width="100%">
 
-**Edit, review the change, save**
+**Edit, review the change, type `confirm` for a protected secret, save**
 
-<img src="docs/screenshots/edit.gif" alt="Editing a production secret: changing LOG_LEVEL, adding FEATURE_REFUNDS, reviewing the diff of one added and one changed key, then saving a new version" width="100%">
+<img src="docs/screenshots/edit.gif" alt="Editing a protected production secret: changing LOG_LEVEL, adding FEATURE_REFUNDS, reviewing the diff of one added and one changed key; Save to production stays disabled until confirm is typed, then a new version is saved" width="100%">
+
+**A teammate saved first: your save is refused, then your change is reapplied on top of theirs**
+
+<img src="docs/screenshots/conflict.gif" alt="Changing TIMEOUT_MS while a teammate saves a new QUEUE_URL; the save is refused, Reapply my changes to the latest shows only TIMEOUT_MS, and the saved secret has both changes" width="100%">
 
 **Jump with ⌘K, then compare a service across environments**
 
 <img src="docs/screenshots/compare.gif" alt="The command palette opens orders-staging-env; the matrix's compare keys opens drift for orders, showing missing keys and a prod equals staging warning without any values" width="100%">
-
-**Switch skins and themes**
-
-<img src="docs/screenshots/skins.gif" alt="Switching from the native skin to the terminal skin in Catppuccin Mocha, then back to native in Catppuccin Latte" width="100%">
 
 ## Getting started
 
@@ -105,7 +105,7 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
 3. **Add your sources.** On first run a setup guide asks for your buckets and projects, checks
    each one is reachable, and suggests how their names group and which ones to protect.
 
-<img src="docs/screenshots/native-setup.png" alt="The setup guide's first step: a bucket marked reachable, with suggestions for how its secret names group" width="70%">
+<p align="center"><img src="docs/screenshots/native-setup.png" alt="The setup guide's first step: a bucket marked reachable, with suggestions for how its secret names group" width="70%"></p>
 
 **Want to look around first?** Demo mode fills the app with made-up secrets; nothing reaches
 Google Cloud:
@@ -113,6 +113,20 @@ Google Cloud:
 ```bash
 cd core && go run ./cmd/berglas-ui -demo -open
 ```
+
+**Rather keep it running in the background?** Run the browser version in Docker, bookmark it,
+and sign in with a passkey (Touch ID, Windows Hello or your phone). Locking signs the browser
+out until the passkey unlocks it again:
+
+```bash
+docker compose -f docker/compose.yaml up -d
+docker compose -f docker/compose.yaml logs berglas-ui   # a one-time link to register your passkey
+```
+
+<img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="100%">
+
+Then open `http://berglas-ui.localhost:8080`. The details are in the
+[reference](docs/REFERENCE.md#run).
 
 ## Learn more
 
