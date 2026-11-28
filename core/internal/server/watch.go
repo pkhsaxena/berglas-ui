@@ -88,6 +88,7 @@ func (s *Server) CheckWatched(ctx context.Context) []Change {
 		w.mu.Lock()
 		before, known := w.seen[key]
 		w.seen[key] = latest
+		var changed *Change
 		if known && before != latest {
 			c := Change{Backend: r.Backend, Parent: r.Parent, Name: r.Name, At: time.Now()}
 			if latest == "-" {
@@ -97,11 +98,13 @@ func (s *Server) CheckWatched(ctx context.Context) []Change {
 			}
 			w.changes[key] = c
 			found = append(found, c)
+			changed = &c
 		}
 		notify := w.notify
 		w.mu.Unlock()
-		if known && before != latest && notify != nil {
-			notify(w.changes[key])
+		// the copy made under the lock: w.changes may change once it's released
+		if changed != nil && notify != nil {
+			notify(*changed)
 		}
 	}
 	w.mu.Lock()
