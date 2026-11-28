@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type Ref, refString } from '../../../core/api'
 import { type KeyChange, matchAgainst } from '../../../core/diff'
 import { looksLikeEnv } from '../../../core/envfile'
@@ -55,6 +55,10 @@ export function Editor({ base, ed, pinned, titleTabs, tone }: Props) {
   const markOf = (key: string, value: string) => (ed.isNewKey(key) ? 'new' : ed.isChangedKey(key, value) ? 'changed' : null)
   const [addErr, setAddErr] = useState('')
   const [typed, setTyped] = useState('')
+  // a typed confirm is for the review it was typed in: back to edit, a reapply or a new draft asks again
+  useEffect(() => {
+    if (ed.phase !== 'review' && ed.phase !== 'saving') setTyped('')
+  }, [ed.phase])
   const [section, setSection] = useState('') // '' = end of file
   const settings = useSettings()
   const { envOrder } = settings

@@ -27,6 +27,10 @@ export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty, c.name])
   const [typed, setTyped] = useState('')
+  // back to edit (a new name, say) asks for confirm again
+  useEffect(() => {
+    if (c.phase === 'editing') setTyped('')
+  }, [c.phase])
   const target = c.ref.name ? refString(c.ref) : refString({ ...c.ref, name: '<name>' })
   const tone = c.ref.name ? toneOfSecret(c.ref.name, source.group) : null
 
