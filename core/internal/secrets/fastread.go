@@ -123,6 +123,55 @@ type fastReader struct {
 
 	mu      sync.Mutex
 	pending map[string]*prefetch
+	// users counts the reads and prefetches running; once retired (the
+	// identity changed) the last of them closes the clients
+	users   int
+	retired bool
+	// closeClients closes the storage and kms clients; nil in tests
+	closeClients func()
+	closeOnce    sync.Once
+}
+
+// errRetired: the identity changed, so this reader's clients are closing.
+var errRetired = errors.New("fast read: the identity changed")
+
+// acquire marks a read as running; false once retired. f.mu is held.
+func (f *fastReader) acquireLocked() bool {
+	if f.retired {
+		return false
+	}
+	f.users++
+	return true
+}
+
+// release ends a read, and closes the clients if it was the last after retire.
+func (f *fastReader) release() {
+	f.mu.Lock()
+	f.users--
+	last := f.retired && f.users == 0
+	f.mu.Unlock()
+	if last {
+		f.close()
+	}
+}
+
+// retire stops new reads and closes the clients once the running ones end.
+func (f *fastReader) retire() {
+	f.mu.Lock()
+	f.retired = true
+	idle := f.users == 0
+	f.mu.Unlock()
+	if idle {
+		f.close()
+	}
+}
+
+func (f *fastReader) close() {
+	f.closeOnce.Do(func() {
+		if f.closeClients != nil {
+			f.closeClients()
+		}
+	})
 }
 
 type prefetch struct {
@@ -206,9 +255,13 @@ func (f *fastReader) Prefetch(bucket, object string, gen int64) {
 			return // on its way
 		}
 	}
+	if !f.acquireLocked() {
+		return
+	}
 	p := &prefetch{done: make(chan struct{}), at: now}
 	f.pending[k] = p
 	go func() {
+		defer f.release()
 		ctx, cancel := context.WithTimeout(context.Background(), prefetchTimeout)
 		defer cancel()
 		p.s, p.err = f.fetch(ctx, bucket, object, gen)
@@ -220,8 +273,13 @@ func (f *fastReader) Prefetch(bucket, object string, gen int64) {
 // (waiting for it if it is still downloading) and fetching it otherwise.
 func (f *fastReader) Read(ctx context.Context, bucket, object string, gen int64) (Secret, error) {
 	f.mu.Lock()
+	if !f.acquireLocked() {
+		f.mu.Unlock()
+		return Secret{}, errRetired // the caller falls back to the berglas library
+	}
 	p := f.pending[pkey(bucket, object, gen)]
 	f.mu.Unlock()
+	defer f.release()
 	var s *sealed
 	if p != nil {
 		select {
@@ -257,8 +315,12 @@ func (s *Service) fastFor(ctx context.Context) (*fastReader, error) {
 	}
 	kc, err := kms.NewKeyManagementClient(ctx, opts...)
 	if err != nil {
+		sc.Close()
 		return nil, fmt.Errorf("create kms client: %w", err)
 	}
-	s.fast = &fastReader{kms: kc, fetch: storageFetch(sc), pending: map[string]*prefetch{}}
+	s.fast = &fastReader{kms: kc, fetch: storageFetch(sc), pending: map[string]*prefetch{}, closeClients: func() {
+		kc.Close()
+		sc.Close()
+	}}
 	return s.fast, nil
 }

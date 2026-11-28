@@ -98,13 +98,19 @@ type Service struct {
 }
 
 // SetAuth switches the identity: the clients are dropped and the next call
-// makes new ones (and an empty prefetch cache) as a.
+// makes new ones (and an empty prefetch cache) as a. The fast reader's
+// clients close once its running reads end. (The berglas client has no
+// Close, so it is left to the garbage collector.)
 func (s *Service) SetAuth(a gcpauth.Auth) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	old := s.fast
 	s.Auth = a
 	s.client = nil
 	s.fast = nil
+	s.mu.Unlock()
+	if old != nil {
+		old.retire()
+	}
 }
 
 func (s *Service) c(ctx context.Context) (*berglas.Client, error) {

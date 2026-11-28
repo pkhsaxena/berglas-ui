@@ -226,3 +226,28 @@ func TestSetAuthDropsClients(t *testing.T) {
 		t.Fatalf("after SetAuth: %+v", s)
 	}
 }
+
+func TestSetAuthClosesClientsAfterRunningReads(t *testing.T) {
+	n := &fakeNet{t: t, delay: 60 * time.Millisecond}
+	f := newTestReader(n)
+	var closed atomic.Int32
+	f.closeClients = func() { closed.Add(1) }
+	s := &Service{fast: f}
+
+	f.Prefetch("b", "s", 3) // still downloading when the identity changes
+	s.SetAuth(gcpauth.Auth{})
+	if closed.Load() != 0 {
+		t.Fatal("closed the clients under a running prefetch")
+	}
+	if _, err := f.Read(context.Background(), "b", "s", 3); !errors.Is(err, errRetired) {
+		t.Fatalf("a read after the switch: %v, want errRetired (berglas reads it instead)", err)
+	}
+	time.Sleep(120 * time.Millisecond)
+	if closed.Load() != 1 {
+		t.Fatalf("clients closed %d times, want once after the prefetch ended", closed.Load())
+	}
+	f.retire() // again: still once
+	if closed.Load() != 1 {
+		t.Fatalf("clients closed %d times, want 1", closed.Load())
+	}
+}
