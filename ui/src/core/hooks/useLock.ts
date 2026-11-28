@@ -2,8 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { onCommand } from '../commands'
 import { desktopAuthenticate, desktopCanAuthenticate, inDesktop } from '../desktop'
 import { useOverlay } from '../overlays'
-import { endSession, signedIn, signInWithPasskey } from '../passkey'
+import { authState, endSession, signedIn, signInWithPasskey } from '../passkey'
+import { onSignedOut } from '../api'
 import { requestRefresh } from '../refresh'
+
+export type UnlockWith = 'touchid' | 'passkey' | 'none'
+/** you: Lock now; idle: lockAfterMinutes; elsewhere: the core ended this browser's session (another browser locked, the sign-in ran out) */
+export type LockReason = 'you' | 'idle' | 'elsewhere'
+
+/** How often an open, unlocked page asks whether it is still signed in. */
+export const SIGNED_IN_CHECK_MS = 30_000
 
 const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
 
@@ -13,37 +21,63 @@ const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
  * skin hide everything but its lock screen; the page stays as it was
  * underneath, so an open editor keeps its draft. In the mac app unlocking
  * asks for Touch ID or the login password. In a browser signed in with a
- * passkey, locking ends the session on the core (nothing can call the api
- * until you unlock) and unlocking signs in with a passkey again; the other
- * tabs, which share the session, lock and unlock with it. Without passkeys
- * (a -demo, -passkeys=false) the lock only hides the screen.
+ * passkey, Lock now ends every browser's session on the core (nothing can
+ * call the api until a passkey unlocks); locking when idle ends only this
+ * browser's, so a forgotten tab elsewhere can't sign out the one in use. The
+ * other tabs, which share the session, lock and unlock with it, and a page
+ * whose session the core ended (another browser locked) shows the lock
+ * screen instead of the sign-in, keeping its state. Without passkeys (a -demo,
+ * -passkeys=false) the lock only hides the screen. `active`: the app is
+ * signed in and loaded, so a 401 means the session ended under it.
  */
-export function useLock(minutes: number) {
+export function useLock(minutes: number, active = true) {
   const [locked, setLocked] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [why, setWhy] = useState<LockReason>('you')
   /** this lock ended the session, so unlocking needs a passkey; null while the core is asked */
   const [passkey, setPasskey] = useState<boolean | null>(false)
   const timer = useRef<number | undefined>(undefined)
   const channel = useRef<BroadcastChannel | null>(null)
   const secure = desktopCanAuthenticate()
+  /** the core signs browsers in with passkeys, so locking ends the session (null until asked) */
+  const [passkeysOn, setPasskeysOn] = useState<boolean | null>(null)
 
-  const lockHere = useCallback(() => {
+  useEffect(() => {
+    if (inDesktop()) return
+    authState().then((a) => setPasskeysOn(a.passkeys), () => setPasskeysOn(null))
+  }, [])
+
+  const lockHere = useCallback((reason: LockReason, everywhere = false) => {
     setError('')
+    setWhy(reason)
     setLocked(true)
     if (inDesktop()) return
     setPasskey(null)
-    endSession().then(setPasskey, (e) => {
+    endSession(everywhere).then(setPasskey, (e) => {
       // the session may still be alive: say so rather than look locked
       setPasskey(false)
       setError(`couldn't end the session — ${e instanceof Error ? e.message : String(e)}`)
     })
   }, [])
 
-  const lock = useCallback(() => {
-    lockHere()
-    channel.current?.postMessage('lock')
-  }, [lockHere])
+  /** Lock now ends every browser's session; locking when idle only this one's. */
+  const lockAs = useCallback(
+    (reason: 'you' | 'idle') => {
+      lockHere(reason, reason === 'you')
+      channel.current?.postMessage(reason === 'you' ? 'lock' : 'lock-idle')
+    },
+    [lockHere],
+  )
+  const lock = useCallback(() => lockAs('you'), [lockAs])
+
+  /** The core already ended this browser's session: show the lock screen, nothing to end. */
+  const lockedElsewhere = useCallback(() => {
+    setError('')
+    setWhy('elsewhere')
+    setPasskey(true)
+    setLocked(true)
+  }, [])
 
   // tabs share the session cookie: one locking signs them all out, and one
   // unlocking signs them all back in
@@ -52,7 +86,10 @@ export function useLock(minutes: number) {
     const ch = new BroadcastChannel(`berglas-ui-lock-${window.location.host}`)
     channel.current = ch
     ch.onmessage = (e) => {
-      if (e.data === 'lock') lockHere()
+      // the tab that locked already ended the session (everywhere or not); this
+      // one ends its own again, which is harmless, so its state is known
+      if (e.data === 'lock') lockHere('you')
+      if (e.data === 'lock-idle') lockHere('idle')
       if (e.data === 'unlock')
         void signedIn().then((ok) => {
           if (!ok) return
@@ -92,7 +129,7 @@ export function useLock(minutes: number) {
     if (!minutes || locked) return
     const arm = () => {
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(lock, minutes * 60_000)
+      timer.current = window.setTimeout(() => lockAs('idle'), minutes * 60_000)
     }
     arm()
     for (const e of ACTIVITY) window.addEventListener(e, arm, { passive: true })
@@ -100,7 +137,30 @@ export function useLock(minutes: number) {
       window.clearTimeout(timer.current)
       for (const e of ACTIVITY) window.removeEventListener(e, arm)
     }
-  }, [minutes, locked, lock])
+  }, [minutes, locked, lockAs])
+
+  // another browser's Lock now (or the sign-in running out) ends this
+  // browser's session on the core: an api call answers 401, and an open page
+  // that makes none checks every SIGNED_IN_CHECK_MS and when you come back
+  const watching = active && !locked && passkeysOn === true && !inDesktop()
+  useEffect(() => {
+    if (!watching) return
+    const check = () => {
+      if (document.visibilityState !== 'visible') return
+      // only a clear "signed out" locks: an unreachable core is not a sign-out
+      authState().then((a) => a.signedIn || lockedElsewhere(), () => {})
+    }
+    const off = onSignedOut(lockedElsewhere)
+    const every = window.setInterval(check, SIGNED_IN_CHECK_MS)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      off()
+      window.clearInterval(every)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [watching, lockedElsewhere])
 
   const unlock = async () => {
     if (busy || passkey === null) return // a prompt is up, or the lock is still ending the session
@@ -127,8 +187,10 @@ export function useLock(minutes: number) {
   }
 
   /** how unlocking checks it's you */
-  const mode: 'touchid' | 'passkey' | 'none' = secure ? 'touchid' : passkey === false ? 'none' : 'passkey'
-  return { locked, lock, unlock, mode, busy, error, minutes }
+  const mode: UnlockWith = secure ? 'touchid' : passkey === false ? 'none' : 'passkey'
+  /** how unlocking will check it's you, known before locking (for hints) */
+  const unlockWith: UnlockWith = secure ? 'touchid' : passkeysOn ? 'passkey' : 'none'
+  return { locked, lock, unlock, mode, unlockWith, why, busy, error, minutes }
 }
 
 export type LockState = ReturnType<typeof useLock>

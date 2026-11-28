@@ -39,19 +39,21 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 export const authState = () => call<AuthState>('GET', '/api/auth/state')
 export const listPasskeys = () => call<{ passkeys: PasskeyInfo[]; file: string }>('GET', '/api/passkeys')
 export const removePasskey = (id: string) => call<{ passkeys: PasskeyInfo[]; file: string }>('POST', '/api/passkeys/delete', { id })
-export const signOut = () => call<{ ok: boolean }>('POST', '/api/auth/signout', {})
+/** Ends this browser's session; `everywhere` ends every browser's (Lock now). */
+export const signOut = (everywhere = false) => call<{ ok: boolean }>('POST', '/api/auth/signout', everywhere ? { everywhere: true } : {})
 
 /** Whether this browser has a signed-in session now. */
 export const signedIn = () => authState().then((a) => a.signedIn, () => false)
 
 /**
- * Ends this browser's session for the lock. True: passkeys are on and the
- * session is gone, so unlocking needs a passkey. False: the core has no
- * passkeys (the per-launch token), so a lock can only hide the screen.
+ * Ends this browser's session for the lock, or with `everywhere` every
+ * browser's. True: passkeys are on and the session is gone, so unlocking
+ * needs a passkey. False: the core has no passkeys (the per-launch token), so
+ * a lock can only hide the screen.
  */
-export async function endSession(): Promise<boolean> {
+export async function endSession(everywhere = false): Promise<boolean> {
   try {
-    await signOut()
+    await signOut(everywhere)
     return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return false

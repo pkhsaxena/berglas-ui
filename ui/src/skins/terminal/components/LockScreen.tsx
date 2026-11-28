@@ -10,13 +10,25 @@ export function LockScreen({ l }: { l: LockState }) {
           🔒
         </div>
         <strong>$ berglas-ui is locked</strong>
-        <span className="muted small">{l.minutes ? `# locks after ${l.minutes} min without input` : '# locked by you'}</span>
+        <span className="muted small">
+          {l.why === 'elsewhere'
+            ? '# signed out: another browser locked berglas-ui, or the sign-in ran out'
+            : l.why === 'idle'
+              ? `# locked after ${l.minutes} min without input`
+              : '# locked by you'}
+        </span>
         {/* never disabled: WebKit draws a disabled button as a native control while the Touch ID sheet has focus */}
         <button className="primary" onClick={l.unlock} aria-busy={l.busy} autoFocus>
           {l.mode === 'touchid' ? 'unlock with touch id…' : l.mode === 'passkey' ? 'unlock with passkey…' : 'unlock'}
         </button>
         {l.busy && <span className="muted small">{l.mode === 'passkey' ? '# waiting for the passkey…' : '# waiting for touch id…'}</span>}
-        {l.mode === 'passkey' && !l.busy && <span className="muted small"># signed out while locked: nothing can read your secrets until you unlock</span>}
+        {l.mode === 'passkey' && !l.busy && (
+          <span className="muted small">
+            {l.why !== 'you'
+              ? '# this browser is signed out: nothing here can read your secrets until you unlock'
+              : '# every browser is signed out: nothing can read your secrets until a passkey unlocks'}
+          </span>
+        )}
         {l.mode === 'none' && <span className="muted small"># this only hides the screen: berglas-ui runs without passkeys</span>}
         {l.error && <span className="t-error small">{l.error}</span>}
       </div>

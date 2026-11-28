@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { metaCache, listKey } from './cache'
-import { fuzzyScore, type PaletteItem, paletteActions, paletteItems, rankItems } from './palette'
+import { fuzzyScore, lockHint, type PaletteItem, paletteActions, paletteItems, rankItems } from './palette'
 
 const item = (label: string, group: PaletteItem['group'] = 'Secrets', hint?: string): PaletteItem => ({ id: label, group, label, hint, run: () => {} })
 
@@ -93,5 +93,13 @@ describe('paletteItems favourites and recents', () => {
       actions: [],
     })
     expect(items.filter((i) => i.group !== 'Sources').map((i) => `${i.group}:${i.label}`)).toEqual(['Favourites:y', 'Recent:x'])
+  })
+})
+
+describe('lockHint', () => {
+  it('names the shortcut and how unlocking checks it is you', () => {
+    expect(lockHint('touchid', '⌘')).toBe('⌘L · Touch ID to unlock')
+    expect(lockHint('passkey', 'Ctrl+')).toBe('Ctrl+L · your passkey to unlock')
+    expect(lockHint('none', '⌘')).toBe('⌘L · hides the screen, no check to unlock')
   })
 })

@@ -321,6 +321,15 @@ func (si *signIn) drop(id string) {
 	delete(si.sessions, id)
 }
 
+// dropAll ends every session, setup ones too, and says how many there were.
+func (si *signIn) dropAll() int {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	n := len(si.sessions)
+	clear(si.sessions)
+	return n
+}
+
 // dropCred signs out every browser a removed passkey signed in.
 func (si *signIn) dropCred(cred string) {
 	si.mu.Lock()
@@ -619,9 +628,27 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 // POST /api/auth/signout: signing out, and the browser's lock (which ends
 // the session so nothing can call the api until a passkey unlocks it).
 func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
-	if id, _, ok := s.sessionFrom(r); ok {
-		s.signIn.drop(id)
-		s.log.Info("signed out (sign-out or lock)")
+	var req struct {
+		// Everywhere ends every browser's session, not just this one: Lock now
+		// sends it, so nothing can read secrets until a passkey unlocks again.
+		Everywhere bool `json:"everywhere"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid", "bad json body: "+err.Error())
+		return
+	}
+	// only a signed-in browser may sign the others out
+	if id, sess, ok := s.sessionFrom(r); ok {
+		if req.Everywhere && !sess.setup {
+			n := s.signIn.dropAll()
+			s.log.Info("signed out everywhere (lock)", "sessions", n)
+		} else {
+			s.signIn.drop(id)
+			s.log.Info("signed out (sign-out or lock)")
+		}
 	}
 	s.setSessionCookie(w, r, "", -time.Second)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

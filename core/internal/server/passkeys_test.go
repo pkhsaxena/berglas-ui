@@ -395,3 +395,50 @@ func TestSignOutIsLogged(t *testing.T) {
 		t.Fatal("the session survived signing out")
 	}
 }
+
+func TestSignOutEverywhere(t *testing.T) {
+	dir := t.TempDir()
+	cfg, err := config.Load(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := LoadPasskeys(filepath.Join(dir, "passkeys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs strings.Builder
+	s := New(testToken, secrets.NewDemo(), cfg, nil, "test", slog.New(slog.NewTextHandler(&logs, nil)))
+	s.Passkeys = pk
+	h := s.Handler()
+	live := func() time.Time { return time.Now().Add(time.Hour) }
+	safari := s.signIn.newSession(session{expires: live(), cred: "a"})
+	firefox := s.signIn.newSession(session{expires: live(), cred: "b"})
+	everywhere := `{"everywhere":true}`
+
+	// no session, or only a setup one: nobody else is signed out
+	(&pkClient{t: t, h: h}).do(http.MethodPost, pkHost, "/api/auth/signout", everywhere)
+	setup := s.signIn.newSession(session{expires: live(), setup: true})
+	(&pkClient{t: t, h: h, cookie: setup}).do(http.MethodPost, pkHost, "/api/auth/signout", everywhere)
+	for _, id := range []string{safari, firefox} {
+		if _, ok := s.signIn.session(id); !ok {
+			t.Fatal("a browser without a full session signed the others out")
+		}
+	}
+
+	// a bad body is refused, and changes nothing
+	c := &pkClient{t: t, h: h, cookie: safari}
+	c.want(c.do(http.MethodPost, pkHost, "/api/auth/signout", `{"everywere":true}`), http.StatusBadRequest, "misspelt field")
+	if _, ok := s.signIn.session(firefox); !ok {
+		t.Fatal("a refused sign-out ended a session")
+	}
+
+	c.want(c.do(http.MethodPost, pkHost, "/api/auth/signout", everywhere), http.StatusOK, "sign out everywhere")
+	for _, id := range []string{safari, firefox} {
+		if _, ok := s.signIn.session(id); ok {
+			t.Fatal("a session survived signing out everywhere")
+		}
+	}
+	if !strings.Contains(logs.String(), "signed out everywhere (lock)") {
+		t.Fatalf("not logged: %s", logs.String())
+	}
+}

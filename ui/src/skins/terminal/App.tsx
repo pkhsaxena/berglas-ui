@@ -155,7 +155,7 @@ export default function App() {
     })
   }
   openRefRef.current = openRef
-  const lockState = useLock(session.kind === 'ready' ? app.settings.lockAfterMinutes : 0)
+  const lockState = useLock(session.kind === 'ready' ? app.settings.lockAfterMinutes : 0, session.kind === 'ready')
   // ⌘,: the settings screen; there is a config to show once the core has answered
   const settingsScreen = useSettingsScreen({
     enabled: session.kind === 'ready' || session.kind === 'no-credentials',
@@ -325,6 +325,7 @@ export default function App() {
         identities: ids.options.length > 1 ? ids.options.filter((o) => o.key !== ids.current) : [],
         setIdentity: (o) => leave.guard(() => void app.setIdentity(o.serviceAccount, o.quotaProject)),
         lock: lockState.lock,
+        unlockWith: lockState.unlockWith,
         settings: settingsScreen.show,
         setup: setup.show,
         shortcuts: shortcuts.show,

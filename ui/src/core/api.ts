@@ -78,6 +78,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
     throw new ApiError(res.status, 'bad_response', `unexpected response (${res.status})`)
   }
   if (!res.ok) {
+    // the core ended this browser's session (another browser locked, the sign-in ran out)
+    if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
     const e = (data as { error?: { code: string; message: string } }).error
     throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`)
   }
@@ -87,6 +89,13 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
 }
 
 const AUDIT_ERROR_EVENT = 'berglas-ui:audit-error'
+const SIGNED_OUT_EVENT = 'berglas-ui:signed-out'
+
+/** Runs `fn` when an api call answers 401; returns a function that stops it. */
+export function onSignedOut(fn: () => void): () => void {
+  window.addEventListener(SIGNED_OUT_EVENT, fn)
+  return () => window.removeEventListener(SIGNED_OUT_EVENT, fn)
+}
 
 /**
  * Calls cb when a write succeeded but the core could not add it to the audit

@@ -435,8 +435,11 @@ The core serves secret values over plain HTTP on a local port, so:
   cookie or `Authorization: Bearer`)
 - passkey answers are checked against the exact origin the browser used, and each challenge
   works once; the setup link only works while no passkey is registered
-- locking ends the session on the core, and the other tabs lock with it (they share the
-  cookie); unlocking is a passkey sign-in, and the page underneath keeps its state. Without
+- **Lock now** (⌘L, or in ⌘K) ends every browser's session on the core; locking after
+  `lockAfterMinutes` without input ends only that browser's, so a forgotten tab elsewhere can't
+  sign out the one you're using. The other tabs lock with it (they share the cookie), and a
+  page whose session ended elsewhere shows the lock screen on its next request, or within 30
+  seconds. Unlocking is a passkey sign-in, and the page underneath keeps its state. Without
   passkeys the lock only hides the screen
 - cross-site requests are rejected via `Origin` and `Sec-Fetch-Site`
 - responses are `Cache-Control: no-store`; values are never logged
@@ -511,7 +514,7 @@ including read-only, protect, the audit log and `no-store`. On top of that:
 | GET | `/api/auth/state` | no sign-in needed: whether passkeys are on, how many, signed in |
 | POST | `/api/auth/login/begin`, `/finish?id=` | passkey sign-in; no sign-in needed |
 | POST | `/api/auth/register/begin`, `/finish?id=` | begin: `{name}`; the setup link's session or a signed-in one |
-| POST | `/api/auth/signout` | — |
+| POST | `/api/auth/signout` | `{everywhere?}`: true ends every browser's session (a signed-in one only) |
 | GET, POST | `/api/passkeys`, `/api/passkeys/delete` | the list; delete takes `{id}` |
 | | `/api/desktop/…` | mac app only: `clipboard`, `clipboard/clear`, `open`, `save`, `authenticate` |
 

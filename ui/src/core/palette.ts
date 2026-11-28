@@ -3,6 +3,8 @@
 import { listKey, metaCache } from './cache'
 import type { Secret, SecretRef } from './api'
 import { type Source, sourceId, sourceName } from './sources'
+import { modKey } from './shortcuts'
+import type { UnlockWith } from './hooks/useLock'
 
 export type PaletteGroup = 'Favourites' | 'Recent' | 'Secrets' | 'Sources' | 'Actions'
 
@@ -146,6 +148,8 @@ export function paletteActions(o: {
   setSkin: (name: string) => void
   setTimeZone: (z: 'local' | 'utc') => void
   lock?: () => void
+  /** how unlocking checks it's you, for the Lock now hint */
+  unlockWith?: UnlockWith
   /** opens the settings screen */
   settings?: () => void
   /** opens the setup guide (add several sources, groups, protected names) */
@@ -176,7 +180,13 @@ export function paletteActions(o: {
   if (o.shortcuts) a.push({ label: 'Keyboard shortcuts', hint: '?', run: o.shortcuts })
   if (o.setup) a.push({ label: 'Set up sources…', hint: 'add several sources, their groups and protected names', run: o.setup })
   if (o.sidebar) a.push({ label: o.sidebar.collapsed ? 'Show side bar' : 'Hide side bar', hint: '⌘B · sources and the secret list', run: o.sidebar.toggle })
-  if (o.lock) a.push({ label: 'Lock now', hint: '⌘L · Touch ID to unlock', run: o.lock })
+  if (o.lock) a.push({ label: 'Lock now', hint: lockHint(o.unlockWith ?? 'none'), run: o.lock })
   for (const id of o.identities ?? []) a.push({ label: `Act as ${id.label}`, hint: id.serviceAccount || 'your gcloud login', run: () => o.setIdentity?.(id) })
   return a
+}
+
+/** The Lock now hint: the shortcut, and how unlocking checks it's you. */
+export function lockHint(unlockWith: UnlockWith, mod = modKey()): string {
+  const how = { touchid: 'Touch ID to unlock', passkey: 'your passkey to unlock', none: 'hides the screen, no check to unlock' }[unlockWith]
+  return `${mod}L · ${how}`
 }
