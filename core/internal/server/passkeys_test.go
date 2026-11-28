@@ -509,6 +509,41 @@ func TestPasskeyCounterNeverGoesDown(t *testing.T) {
 	}
 }
 
+// The host binary and the Docker container share passkeys.json: a passkey
+// one adds can sign in to the other, and the other's next save keeps it.
+func TestTwoProcessesSharePasskeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "passkeys.json")
+	host, err := LoadPasskeys(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.add("first", webauthn.Credential{ID: []byte{1}}, true); err != nil {
+		t.Fatal(err)
+	}
+	box, err := LoadPasskeys(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.add("second", webauthn.Credential{ID: []byte{2}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if !box.has(credID([]byte{2})) {
+		t.Fatal("the other process doesn't see the new passkey")
+	}
+	if err := box.used(webauthn.Credential{ID: []byte{1}}); err != nil {
+		t.Fatal(err)
+	}
+	if host.Count() != 2 {
+		t.Fatalf("after the other's sign-in: %d passkeys, want 2", host.Count())
+	}
+	if err := host.remove(credID([]byte{2})); err != nil {
+		t.Fatal(err)
+	}
+	if box.has(credID([]byte{2})) {
+		t.Fatal("a removed passkey still counts in the other process")
+	}
+}
+
 func TestSetupLinkAddsOnlyTheFirstPasskey(t *testing.T) {
 	p, err := LoadPasskeys(filepath.Join(t.TempDir(), "passkeys.json"))
 	if err != nil {

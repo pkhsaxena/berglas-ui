@@ -236,37 +236,100 @@ func DefaultPath() (string, error) {
 }
 
 // File is a loaded config file. It is safe for concurrent use.
+//
+// Other processes may share the file (the mac app, the binary, the Docker
+// container all use ~/.berglas-ui): reading and changing settings first
+// re-reads it when it changed on disk, so one process's change takes effect
+// in the others and isn't written over with their older copy.
 type File struct {
 	path string
 	mu   sync.Mutex
 	doc  yaml.Node
 	cfg  Config
+	// seen is the file as last read or written here (nil: none on disk yet)
+	seen os.FileInfo
+	// stale: the file changed on disk but can't be used; saving is refused
+	stale error
 }
 
 // Load reads path. A missing file is not an error: it yields an empty config
 // and is created on the first save.
 func Load(path string) (*File, error) {
 	f := &File{path: path}
-	b, err := os.ReadFile(path)
+	b, fi, err := readFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		b = []byte(template)
 	} else if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	if err := yaml.Unmarshal(b, &f.doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+	if f.doc, f.cfg, err = parse(path, b); err != nil {
+		return nil, err
+	}
+	f.seen = fi
+	return f, nil
+}
+
+// readFile reads path and the details of the very file it read.
+func readFile(path string) ([]byte, os.FileInfo, error) {
+	h, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer h.Close()
+	fi, err := h.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := io.ReadAll(h)
+	return b, fi, err
+}
+
+func parse(path string, b []byte) (yaml.Node, Config, error) {
+	var doc yaml.Node
+	var cfg Config
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return doc, cfg, fmt.Errorf("parse %s: %w", path, err)
 	}
 	// Decode again with KnownFields so a typo like "readonly" is an error
 	// instead of a silently ignored safety setting.
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
-	if err := dec.Decode(&f.cfg); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
+		return doc, cfg, fmt.Errorf("parse %s: %w", path, err)
 	}
-	if err := Validate(f.cfg); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if err := Validate(cfg); err != nil {
+		return doc, cfg, fmt.Errorf("%s: %w", path, err)
 	}
-	return f, nil
+	return doc, cfg, nil
+}
+
+// sameFile: the file on disk is still the one seen here.
+func sameFile(a, b os.FileInfo) bool {
+	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+}
+
+// refreshLocked re-reads the file when another process changed it. A file
+// that changed but can't be read or used keeps the settings as they were
+// here and makes saving fail until it's fixed. Holds f.mu.
+func (f *File) refreshLocked() {
+	fi, err := os.Stat(f.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return // gone: the next save writes it again
+	}
+	if err == nil && sameFile(fi, f.seen) {
+		return
+	}
+	b, fi, err := readFile(f.path)
+	if err != nil {
+		f.stale = fmt.Errorf("%s changed on disk and can't be read: %w", f.path, err)
+		return
+	}
+	doc, cfg, err := parse(f.path, b)
+	if err != nil {
+		f.stale = fmt.Errorf("%s changed on disk and can't be used, so settings changed here aren't saved until it's fixed: %w", f.path, err)
+		return
+	}
+	f.doc, f.cfg, f.seen, f.stale = doc, cfg, fi, nil
 }
 
 // Validate checks a config for values the core cannot use.
@@ -377,6 +440,7 @@ func (f *File) Path() string { return f.path }
 func (f *File) Get() Config {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.refreshLocked()
 	c := f.cfg
 	c.Sources = append([]Source(nil), f.cfg.Sources...)
 	return c
@@ -586,6 +650,11 @@ func (f *File) apply(changes []change) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// another process's changes are kept, not written over
+	f.refreshLocked()
+	if f.stale != nil {
+		return f.stale
+	}
 
 	// the whole config as it would be: one setting can make another invalid
 	next := f.cfg
@@ -675,6 +744,9 @@ func (f *File) write() error {
 	}
 	if err := os.Rename(tmp.Name(), f.path); err != nil {
 		return fmt.Errorf("write config: %w", err)
+	}
+	if fi, err := os.Stat(f.path); err == nil {
+		f.seen = fi
 	}
 	return nil
 }

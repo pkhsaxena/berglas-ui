@@ -58,11 +58,18 @@ const (
 
 // ---------------------------------------------------------------- the file
 
-// Passkeys holds the registered passkeys and writes them to disk.
+// Passkeys holds the registered passkeys and writes them to disk. Other
+// processes may share the file (the mac app's binary, the Docker container):
+// every use re-reads it when it changed on disk, so a passkey added or
+// removed by one counts in the others and isn't written over.
 type Passkeys struct {
 	path string
 	mu   sync.Mutex
 	data passkeyFile
+	// seen is the file as last read or written here (nil: none on disk yet)
+	seen os.FileInfo
+	// stale: the file changed on disk but can't be used; saving is refused
+	stale error
 }
 
 type passkeyFile struct {
@@ -92,7 +99,7 @@ type PasskeyInfo struct {
 // refuses a file that other users can write, or one it can't parse.
 func LoadPasskeys(path string) (*Passkeys, error) {
 	p := &Passkeys{path: path}
-	fi, err := os.Stat(path)
+	data, fi, err := readPasskeys(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		id := make([]byte, 32)
@@ -104,20 +111,67 @@ func LoadPasskeys(path string) (*Passkeys, error) {
 	case err != nil:
 		return nil, err
 	}
-	if fi.Mode().Perm()&0o022 != 0 {
-		return nil, fmt.Errorf("%s can be changed by other users (mode %v): anyone who can write it can add a passkey. Run: chmod 600 %s", path, fi.Mode().Perm(), path)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(b, &p.data); err != nil {
-		return nil, fmt.Errorf("read %s: %w (fix it, or delete it to register passkeys again)", path, err)
-	}
-	if len(p.data.UserID) == 0 {
-		return nil, fmt.Errorf("read %s: no userID (delete it to register passkeys again)", path)
-	}
+	p.data, p.seen = data, fi
 	return p, nil
+}
+
+// readPasskeys reads and checks the file, and the details of the very file it read.
+func readPasskeys(path string) (passkeyFile, os.FileInfo, error) {
+	var data passkeyFile
+	h, err := os.Open(path)
+	if err != nil {
+		return data, nil, err
+	}
+	defer h.Close()
+	fi, err := h.Stat()
+	if err != nil {
+		return data, nil, err
+	}
+	if fi.Mode().Perm()&0o022 != 0 {
+		return data, nil, fmt.Errorf("%s can be changed by other users (mode %v): anyone who can write it can add a passkey. Run: chmod 600 %s", path, fi.Mode().Perm(), path)
+	}
+	b, err := io.ReadAll(h)
+	if err != nil {
+		return data, nil, err
+	}
+	if err := json.Unmarshal(b, &data); err != nil {
+		return data, nil, fmt.Errorf("read %s: %w (fix it, or delete it to register passkeys again)", path, err)
+	}
+	if len(data.UserID) == 0 {
+		return data, nil, fmt.Errorf("read %s: no userID (delete it to register passkeys again)", path)
+	}
+	return data, fi, nil
+}
+
+// refreshLocked re-reads the file when another process changed it. One
+// that changed but can't be used keeps the passkeys as they were here and
+// makes saving fail until it's fixed. Holds p.mu.
+func (p *Passkeys) refreshLocked() {
+	fi, err := os.Stat(p.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return // gone: the next save writes it again
+	}
+	if err == nil && p.seen != nil && os.SameFile(fi, p.seen) && fi.Size() == p.seen.Size() && fi.ModTime().Equal(p.seen.ModTime()) {
+		return
+	}
+	data, fi, err := readPasskeys(p.path)
+	if err != nil {
+		p.stale = fmt.Errorf("%s changed on disk and can't be used: %w", p.path, err)
+		return
+	}
+	p.data, p.seen, p.stale = data, fi, nil
+}
+
+// lockFresh takes p.mu with the file's latest contents; write: refuse when
+// the file changed into something that can't be used.
+func (p *Passkeys) lockFresh(write bool) error {
+	p.mu.Lock()
+	p.refreshLocked()
+	if write && p.stale != nil {
+		p.mu.Unlock()
+		return p.stale
+	}
+	return nil
 }
 
 // Path is the file the passkeys are kept in.
@@ -125,13 +179,13 @@ func (p *Passkeys) Path() string { return p.path }
 
 // Count is the number of registered passkeys.
 func (p *Passkeys) Count() int {
-	p.mu.Lock()
+	_ = p.lockFresh(false)
 	defer p.mu.Unlock()
 	return len(p.data.Passkeys)
 }
 
 func (p *Passkeys) list() []PasskeyInfo {
-	p.mu.Lock()
+	_ = p.lockFresh(false)
 	defer p.mu.Unlock()
 	out := make([]PasskeyInfo, 0, len(p.data.Passkeys))
 	for _, k := range p.data.Passkeys {
@@ -148,7 +202,7 @@ func (p *Passkeys) list() []PasskeyInfo {
 
 // user is a snapshot of the one webauthn user and its credentials.
 func (p *Passkeys) user() *passkeyUser {
-	p.mu.Lock()
+	_ = p.lockFresh(false)
 	defer p.mu.Unlock()
 	u := &passkeyUser{id: p.data.UserID}
 	for _, k := range p.data.Passkeys {
@@ -164,7 +218,9 @@ func (p *Passkeys) user() *passkeyUser {
 // only add the first one; checked here, under the lock, so two setup
 // browsers finishing at once can't both add one.
 func (p *Passkeys) add(name string, c webauthn.Credential, first bool) error {
-	p.mu.Lock()
+	if err := p.lockFresh(true); err != nil {
+		return err
+	}
 	defer p.mu.Unlock()
 	if first && len(p.data.Passkeys) > 0 {
 		return errNotFirst
@@ -179,7 +235,9 @@ func (p *Passkeys) add(name string, c webauthn.Credential, first bool) error {
 // here under the lock: two sign-ins validated against the same stored count
 // can't both pass, or lower it, so a copied key can't slip in between.
 func (p *Passkeys) used(c webauthn.Credential) error {
-	p.mu.Lock()
+	if err := p.lockFresh(true); err != nil {
+		return err
+	}
 	defer p.mu.Unlock()
 	next := append([]storedPasskey(nil), p.data.Passkeys...)
 	for i := range next {
@@ -206,7 +264,7 @@ var (
 
 // has reports whether the passkey with this id is registered.
 func (p *Passkeys) has(id string) bool {
-	p.mu.Lock()
+	_ = p.lockFresh(false)
 	defer p.mu.Unlock()
 	for _, k := range p.data.Passkeys {
 		if credID(k.Credential.ID) == id {
@@ -217,7 +275,9 @@ func (p *Passkeys) has(id string) bool {
 }
 
 func (p *Passkeys) remove(id string) error {
-	p.mu.Lock()
+	if err := p.lockFresh(true); err != nil {
+		return err
+	}
 	defer p.mu.Unlock()
 	next := make([]storedPasskey, 0, len(p.data.Passkeys))
 	for _, k := range p.data.Passkeys {
@@ -267,6 +327,9 @@ func (p *Passkeys) saveLocked(list []storedPasskey) error {
 		return err
 	}
 	p.data = data
+	if fi, err := os.Stat(p.path); err == nil {
+		p.seen = fi
+	}
 	return nil
 }
 

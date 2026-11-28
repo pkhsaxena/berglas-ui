@@ -238,3 +238,48 @@ func TestSidebarCollapsedRoundTrip(t *testing.T) {
 		t.Fatalf("sidebarCollapsed not kept: %+v", again.Get().Settings())
 	}
 }
+
+// The mac app and the Docker container share one file: a setting saved by
+// one takes effect in the other, and the other's next save keeps it.
+func TestTwoProcessesShareTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	mac, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mac.SetTheme("dark"); err != nil {
+		t.Fatal(err)
+	}
+	box, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	if err := mac.Apply(Patch{ReadOnly: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if !box.Get().ReadOnly {
+		t.Fatal("the other process doesn't see readOnly")
+	}
+	if err := box.SetRecent([]SecretRef{{Backend: "storage", Parent: "b", Name: "n"}}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := again.Get(); !c.ReadOnly || len(c.Recent) != 1 || c.Theme != "dark" {
+		t.Fatalf("on disk after both saved: readOnly %v recent %d theme %q", c.ReadOnly, len(c.Recent), c.Theme)
+	}
+
+	// a change on disk that can't be used: settings stay, saving is refused
+	if err := os.WriteFile(path, []byte("readonly: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !box.Get().ReadOnly {
+		t.Fatal("a broken file dropped readOnly")
+	}
+	if err := box.SetTheme("light"); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+		t.Fatalf("saving over a broken file: %v", err)
+	}
+}
