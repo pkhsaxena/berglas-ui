@@ -68,7 +68,9 @@ func TestMemoryNotFoundAndExists(t *testing.T) {
 	}
 }
 
-func TestMemoryDeleteRefusesPrefixOfAnotherSecret(t *testing.T) {
+// Deleting a name another secret starts with deletes only that one, like
+// Service (which no longer deletes by prefix through berglas).
+func TestMemoryDeleteLeavesSecretsSharingThePrefix(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()
 	for _, n := range []string{"api", "api-key"} {
@@ -76,14 +78,11 @@ func TestMemoryDeleteRefusesPrefixOfAnotherSecret(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := m.Delete(ctx, Ref{Backend: Storage, Parent: "b", Name: "api"}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("delete prefix: %v, want ErrInvalid", err)
-	}
-	if err := m.Delete(ctx, Ref{Backend: Storage, Parent: "b", Name: "api-key"}); err != nil {
+	if err := m.Delete(ctx, Ref{Backend: Storage, Parent: "b", Name: "api"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Delete(ctx, Ref{Backend: Storage, Parent: "b", Name: "api"}); err != nil {
-		t.Fatalf("delete after sibling is gone: %v", err)
+	if _, err := m.Read(ctx, Ref{Backend: Storage, Parent: "b", Name: "api-key"}); err != nil {
+		t.Fatalf("api-key after deleting api: %v", err)
 	}
 }
 

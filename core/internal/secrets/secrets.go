@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
 	"time"
 
+	"cloud.google.com/go/storage"
 	"github.com/GoogleCloudPlatform/berglas/v2/pkg/berglas"
+	"google.golang.org/api/iterator"
 
 	"berglas-ui/core/internal/gcpauth"
 )
@@ -387,30 +390,59 @@ func (s *Service) Delete(ctx context.Context, r Ref) error {
 	if err := validateRef(r); err != nil {
 		return err
 	}
+	if r.Backend == Storage {
+		// not through berglas: its storage delete drops the errors of the
+		// generations it fails to delete (and reports success), and waits
+		// forever on a 1-CPU machine (see deleteGenerations)
+		opts, err := s.Auth.ClientOptions(ctx)
+		if err != nil {
+			return err
+		}
+		sc, err := storage.NewClient(ctx, opts...)
+		if err != nil {
+			return fmt.Errorf("create storage client: %w", err)
+		}
+		defer sc.Close()
+		return deleteGenerations(ctx, sc, r.Parent, r.Name)
+	}
 	c, err := s.c(ctx)
 	if err != nil {
 		return err
 	}
-	if r.Backend == Storage {
-		// berglas collects generations by listing the name as a prefix, then
-		// deletes this name at each one. If another secret starts with this
-		// name, that hits a generation this name never had and fails midway,
-		// after some history is already gone. Refuse up front instead.
-		// Only berglas secrets are listed; other objects with the prefix
-		// would still trip it.
-		siblings, err := s.List(ctx, Storage, r.Parent, r.Name)
-		if err != nil {
-			return err
-		}
-		for _, sib := range siblings {
-			if sib.Name != r.Name {
-				return fmt.Errorf("%w: %q also starts with %q; berglas deletes by prefix and would fail partway through, so rename or delete %q first",
-					ErrInvalid, sib.Name, r.Name, sib.Name)
-			}
-		}
-		return c.Delete(ctx, &berglas.StorageDeleteRequest{Bucket: r.Parent, Object: r.Name})
-	}
 	return c.Delete(ctx, &berglas.SecretManagerDeleteRequest{Project: r.Parent, Name: r.Name})
+}
+
+// deleteGenerations deletes every generation (version) of a storage secret,
+// the live one last, so if one fails the secret is still there to read and
+// the error says how far it got. A name with no generations is ErrNotFound.
+func deleteGenerations(ctx context.Context, sc *storage.Client, bucket, object string) error {
+	b := sc.Bucket(bucket)
+	var gens []int64
+	it := b.Objects(ctx, &storage.Query{Prefix: object, Versions: true})
+	for {
+		o, err := it.Next()
+		if errors.Is(err, iterator.Done) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("list the versions of %s: %w", object, err)
+		}
+		// the prefix also lists other names that start with this one
+		if o.Name == object {
+			gens = append(gens, o.Generation)
+		}
+	}
+	if len(gens) == 0 {
+		return fmt.Errorf("%w: %s", ErrNotFound, object)
+	}
+	slices.Sort(gens) // the live generation is the newest
+	for i, g := range gens {
+		err := b.Object(object).Generation(g).Delete(ctx)
+		if err != nil && !errors.Is(err, storage.ErrObjectNotExist) {
+			return fmt.Errorf("deleted %d of %d versions of %s, then failed (the newest is still there): %w", i, len(gens), object, err)
+		}
+	}
+	return nil
 }
 
 // MembersInput grants or revokes access for IAM members such as
