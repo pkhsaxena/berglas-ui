@@ -197,3 +197,44 @@ func TestDesktopAuthenticate(t *testing.T) {
 		t.Fatalf("refused: %s", rec.Body)
 	}
 }
+
+// A reload starts the page over, so the lock is kept in the core: nothing
+// reads or writes a secret until Touch ID (or the password) unlocks it.
+func TestDesktopLockSurvivesAReload(t *testing.T) {
+	h, d := desktopServer(t, "")
+	list := "/api/secrets?backend=storage&parent=demo-bucket"
+	if rec := desk(h, http.MethodPost, "/api/desktop/lock", ""); rec.Code != http.StatusOK {
+		t.Fatalf("lock: %d", rec.Code)
+	}
+	// the reloaded page learns it's locked, and can still start
+	if rec := desk(h, http.MethodGet, "/api/desktop", ""); !strings.Contains(rec.Body.String(), `"locked":true`) {
+		t.Fatalf("GET /api/desktop: %s", rec.Body)
+	}
+	for _, p := range []string{"/api/status", "/api/config"} {
+		if rec := desk(h, http.MethodGet, p, ""); rec.Code != http.StatusOK {
+			t.Fatalf("%s while locked: %d", p, rec.Code)
+		}
+	}
+	if rec := desk(h, http.MethodGet, list, ""); rec.Code != http.StatusLocked {
+		t.Fatalf("list while locked: %d, want 423", rec.Code)
+	}
+	if rec := desk(h, http.MethodPost, "/api/secrets/read", `{"backend":"storage","parent":"demo-bucket","name":"orders-dev-env"}`); rec.Code != http.StatusLocked {
+		t.Fatalf("read while locked: %d, want 423", rec.Code)
+	}
+	if rec := desk(h, http.MethodPost, "/api/desktop/save", `{"backend":"storage","parent":"demo-bucket","name":"orders-dev-env"}`); rec.Code != http.StatusLocked {
+		t.Fatalf("save while locked: %d, want 423", rec.Code)
+	}
+	// a failed Touch ID keeps it locked
+	d.saveTo = "no"
+	desk(h, http.MethodPost, "/api/desktop/authenticate", `{}`)
+	if rec := desk(h, http.MethodGet, list, ""); rec.Code != http.StatusLocked {
+		t.Fatalf("list after a failed unlock: %d, want 423", rec.Code)
+	}
+	d.saveTo = ""
+	if rec := desk(h, http.MethodPost, "/api/desktop/authenticate", `{}`); !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("unlock: %s", rec.Body)
+	}
+	if rec := desk(h, http.MethodGet, list, ""); rec.Code != http.StatusOK {
+		t.Fatalf("list after unlocking: %d", rec.Code)
+	}
+}

@@ -11,13 +11,16 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 let canAuth = false
+let startLocked = false
 
 /** True when the ui runs inside the desktop app. Also learns whether it can ask for Touch ID. */
 export async function isDesktop(): Promise<boolean> {
   try {
     const res = await fetch('/api/desktop')
     if (!res.ok) return false
-    canAuth = !!((await res.json().catch(() => ({}))) as { auth?: boolean }).auth
+    const d = (await res.json().catch(() => ({}))) as { auth?: boolean; locked?: boolean }
+    canAuth = !!d.auth
+    startLocked = !!d.locked
     return true
   } catch {
     return false
@@ -26,6 +29,18 @@ export async function isDesktop(): Promise<boolean> {
 
 /** True in the desktop app when Touch ID or the login password can be asked for. */
 export const desktopCanAuthenticate = () => desktopMode && canAuth
+
+/** The app was locked when this page loaded (a reload while locked): it starts locked. */
+export const desktopStartsLocked = () => desktopMode && startLocked
+
+/**
+ * Locks in the core too, so a reload can't unlock: until Touch ID unlocks
+ * it, the core refuses the api. Resolves whether the core locked (it doesn't
+ * without Touch ID or a password: then the lock only hides the screen).
+ */
+export async function desktopLock(): Promise<boolean> {
+  return (await post<{ locked: boolean }>('/api/desktop/lock', {})).locked
+}
 
 /** Asks for Touch ID or the login password; resolves whether the user passed (and why not). */
 export async function desktopAuthenticate(reason: string): Promise<{ ok: boolean; error?: string }> {

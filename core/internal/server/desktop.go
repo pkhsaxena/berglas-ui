@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"berglas-ui/core/internal/config"
 	"berglas-ui/core/internal/secrets"
@@ -74,10 +75,22 @@ func writePrivate(path string, data []byte) error {
 // Origin) do not apply; the config's read-only and protect rules still do.
 // It adds /api/desktop: GET says the ui runs in the desktop app, and the
 // clipboard and open routes go through d.
+//
+// The lock is kept here, not only in the page: a reload (View → Reload)
+// starts the page over, so while locked the core refuses every api call but
+// the ones the lock screen needs, until Touch ID or the password unlocks it.
+// Without either the lock only hides the screen, and nothing is refused.
 func (s *Server) DesktopHandler(d Desktop) http.Handler {
+	var locked atomic.Bool
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/desktop", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"desktop": true, "auth": d.CanAuthenticate()})
+		writeJSON(w, http.StatusOK, map[string]bool{"desktop": true, "auth": d.CanAuthenticate(), "locked": locked.Load()})
+	})
+	mux.HandleFunc("POST /api/desktop/lock", func(w http.ResponseWriter, r *http.Request) {
+		if d.CanAuthenticate() {
+			locked.Store(true)
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"locked": locked.Load()})
 	})
 	mux.HandleFunc("POST /api/desktop/clipboard", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -150,6 +163,9 @@ func (s *Server) DesktopHandler(d Desktop) http.Handler {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
+		if ok {
+			locked.Store(false)
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": ok})
 	})
 	// save writes one version's value to a file the user picks, as plain
@@ -201,5 +217,26 @@ func (s *Server) DesktopHandler(d Desktop) http.Handler {
 	})
 	mux.Handle("/api/", s.apiMux())
 	mux.Handle("/", s.uiHandler())
-	return securityHeaders(mux)
+	return securityHeaders(refuseWhileLocked(&locked, mux))
+}
+
+// whileLocked are the api calls the page needs to start and show the lock
+// screen; none reads or changes a secret.
+var whileLocked = map[string]bool{
+	"GET /api/desktop":                  true,
+	"POST /api/desktop/lock":            true,
+	"POST /api/desktop/authenticate":    true,
+	"POST /api/desktop/clipboard/clear": true, // the auto-clear of a value copied before locking
+	"GET /api/status":                   true,
+	"GET /api/config":                   true,
+}
+
+func refuseWhileLocked(locked *atomic.Bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked.Load() && strings.HasPrefix(r.URL.Path, "/api/") && !whileLocked[r.Method+" "+r.URL.Path] {
+			writeError(w, http.StatusLocked, "locked", "berglas-ui is locked: unlock it first")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

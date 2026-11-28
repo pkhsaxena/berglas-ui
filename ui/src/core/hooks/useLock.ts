@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onCommand } from '../commands'
-import { desktopAuthenticate, desktopCanAuthenticate, inDesktop } from '../desktop'
+import { desktopAuthenticate, desktopCanAuthenticate, desktopLock, desktopStartsLocked, inDesktop } from '../desktop'
 import { useOverlay } from '../overlays'
 import { authState, endSession, signedIn, signInWithPasskey } from '../passkey'
 import { onSignedOut } from '../api'
@@ -76,7 +76,7 @@ const END_RETRY_MS = 10_000
 export function useLock(minutes: number, active = true) {
   /** a lock from before this page loaded that couldn't end the session */
   const [left] = useState(() => (inDesktop() ? null : unended()))
-  const [locked, setLocked] = useState(left !== null)
+  const [locked, setLocked] = useState(() => left !== null || desktopStartsLocked())
   const [error, setError] = useState(left !== null ? "The last lock couldn't end the session. Unlocking ends it first, then asks for your passkey." : '')
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<LockReason>('you')
@@ -110,7 +110,15 @@ export function useLock(minutes: number, active = true) {
     setError('')
     setWhy(reason)
     setLocked(true)
-    if (inDesktop()) return
+    if (inDesktop()) {
+      // the core keeps the lock, so a reload doesn't unlock
+      if (desktopCanAuthenticate())
+        desktopLock().then(
+          (ok) => ok || setError("the core didn't lock: reloading the app would unlock it"),
+          (e) => setError(`couldn't lock in the core — reloading the app would unlock it (${e instanceof Error ? e.message : String(e)})`),
+        )
+      return
+    }
     setPasskey(null)
     setEnded(false)
     setEndFirst(null)
@@ -302,8 +310,11 @@ export function useLock(minutes: number, active = true) {
         return
       }
       const r = await desktopAuthenticate('unlock berglas-ui')
-      if (r.ok) setLocked(false)
-      else setError(r.error || 'not unlocked')
+      if (r.ok) {
+        setLocked(false)
+        // anything the core refused while locked (a reload while locked) loads again
+        requestRefresh(true)
+      } else setError(r.error || 'not unlocked')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
