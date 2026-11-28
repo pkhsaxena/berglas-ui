@@ -59,10 +59,19 @@ export function useLock(minutes: number, active = true) {
   const secure = desktopCanAuthenticate()
   /** the core signs browsers in with passkeys, so locking ends the session (null until asked) */
   const [passkeysOn, setPasskeysOn] = useState<boolean | null>(null)
+  const passkeysOnNow = useRef<boolean | null>(null)
+  /** a lock that couldn't end the session: unlocking ends it first (the value: everywhere) */
+  const endFirst = useRef<boolean | null>(null)
 
   useEffect(() => {
     if (inDesktop()) return
-    authState().then((a) => setPasskeysOn(a.passkeys), () => setPasskeysOn(null))
+    authState().then(
+      (a) => {
+        passkeysOnNow.current = a.passkeys
+        setPasskeysOn(a.passkeys)
+      },
+      () => setPasskeysOn(null),
+    )
   }, [])
 
   const lockHere = useCallback((reason: LockReason, everywhere = false) => {
@@ -71,10 +80,20 @@ export function useLock(minutes: number, active = true) {
     setLocked(true)
     if (inDesktop()) return
     setPasskey(null)
+    endFirst.current = null
     endSession(everywhere).then(setPasskey, (e) => {
-      // the session may still be alive: say so rather than look locked
-      setPasskey(false)
-      setError(`couldn't end the session — ${e instanceof Error ? e.message : String(e)}`)
+      const why = e instanceof Error ? e.message : String(e)
+      // the core said it has no passkeys: the lock can only hide the screen
+      if (passkeysOnNow.current === false) {
+        setPasskey(false)
+        setError(`couldn't end the session — ${why}`)
+        return
+      }
+      // the session may still be alive, so unlocking must not be a plain
+      // click: it ends the session first, then asks for the passkey
+      endFirst.current = everywhere
+      setPasskey(true)
+      setError(`couldn't end the session — ${why}. Unlocking ends it first, then asks for your passkey.`)
     })
   }, [])
 
@@ -90,6 +109,7 @@ export function useLock(minutes: number, active = true) {
 
   /** The core already ended this browser's session: show the lock screen, nothing to end. */
   const lockedElsewhere = useCallback(() => {
+    endFirst.current = null
     setError('')
     setWhy('elsewhere')
     setPasskey(true)
@@ -200,6 +220,17 @@ export function useLock(minutes: number, active = true) {
     setError('')
     try {
       if (passkey) {
+        if (endFirst.current !== null) {
+          // a throw here (the core still unreachable) leaves it locked
+          const ended = await endSession(endFirst.current)
+          endFirst.current = null
+          if (!ended) {
+            // the core has no passkeys after all: nothing to sign in to
+            setPasskey(false)
+            setLocked(false)
+            return
+          }
+        }
         await signInWithPasskey()
         setLocked(false)
         channel.current?.postMessage('unlock')
