@@ -216,7 +216,7 @@ export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDir
               </button>
             )}
             {readOnly && <span className="muted small"># read-only by config</span>}
-            {!readOnly && isProtected && <span className="pill warn small">protected — saving asks for the name</span>}
+            {!readOnly && isProtected && <span className="pill warn small">protected — saving asks you to type confirm</span>}
             {shown && !editing && !readOnly && (
               <button
                 className={tone === 'prod' ? 'prod' : undefined}
