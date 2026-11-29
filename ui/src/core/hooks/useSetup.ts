@@ -3,7 +3,7 @@ import { api, type Backend, type ConfigPatch } from '../api'
 import { onCommand } from '../commands'
 import { claim, useOverlay } from '../overlays'
 import type { Settings } from '../settings'
-import { groupFit, type GroupFit, parseSourceLines, protectCount, protectError, rowErrors, type SetupRow, suggestGroup, suggestProtect, toSource } from '../setup'
+import { groupFit, type GroupFit, parseSourceLines, protectCount, protectError, rowErrors, safetyChanges, type SetupRow, suggestGroup, suggestProtect, toSource } from '../setup'
 import { type Source, sourceId } from '../sources'
 import { errText } from './useApp'
 
@@ -268,6 +268,8 @@ export function useSetup(host: Host) {
     setAudit,
     auditLog,
     newSources,
+    /** saved safety settings this save changes, old → new (Settings asks the same way) */
+    safetyChanges: safetyChanges(host.settings, { protect, lockAfterMinutes }),
     /** rows going in whose listing failed: saved anyway, and named in the review */
     unreachable: filled.filter(({ r, err }) => !err && checkOf(r)?.state === 'error').map(({ r }) => r.parent.trim()),
     saving,

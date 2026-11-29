@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GROUP_PRESETS, groupFit, groupSuggestions, parseSourceLines, protectCount, protectError, rowErrors, type SetupRow, suggestGroup, suggestProtect, toSource } from './setup'
+import { GROUP_PRESETS, groupFit, groupSuggestions, parseSourceLines, protectCount, protectError, rowErrors, safetyChanges, type SetupRow, suggestGroup, suggestProtect, toSource } from './setup'
 
 const row = (over: Partial<SetupRow> = {}): SetupRow => ({ key: 0, backend: 'storage', parent: 'a-bucket', label: '', group: '', kmsKey: '', readOnly: false, ...over })
 
@@ -87,5 +87,26 @@ describe('group suggestions', () => {
   })
   it('leaves the fit out until the names are listed', () => {
     expect(groupSuggestions([]).find((x) => x.value === '{service}-{env}')?.hint).toBeUndefined()
+  })
+})
+
+describe('safetyChanges', () => {
+  const saved = { protect: ['*-prod-*', 'root-?'], lockAfterMinutes: 15 }
+  it('says nothing when the guide keeps the saved values', () => {
+    expect(safetyChanges(saved, { protect: ['*-prod-*', 'root-?'], lockAfterMinutes: 15 })).toEqual([])
+  })
+  it('marks a removed pattern and a later or no lock as looser', () => {
+    expect(safetyChanges(saved, { protect: ['root-?'], lockAfterMinutes: 0 })).toEqual([
+      { label: 'protected names', from: '*-prod-*, root-?', to: 'root-?', looser: true },
+      { label: 'lock when idle', from: 'after 15 min', to: 'never', looser: true },
+    ])
+    expect(safetyChanges(saved, { ...saved, lockAfterMinutes: 60 })[0].looser).toBe(true)
+  })
+  it('shows tightening too, not marked looser', () => {
+    expect(safetyChanges(saved, { protect: ['*-prod-*', 'root-?', 'x'], lockAfterMinutes: 5 })).toEqual([
+      { label: 'protected names', from: '*-prod-*, root-?', to: '*-prod-*, root-?, x', looser: false },
+      { label: 'lock when idle', from: 'after 15 min', to: 'after 5 min', looser: false },
+    ])
+    expect(safetyChanges({ protect: [], lockAfterMinutes: 0 }, { protect: [], lockAfterMinutes: 5 })[0].looser).toBe(false)
   })
 })

@@ -201,3 +201,33 @@ export function protectError(pattern: string): string {
   }
   return ''
 }
+
+/** A saved safety setting the setup guide would change, said as old → new. */
+export type SafetyChange = { label: string; from: string; to: string; looser: boolean }
+
+const lockText = (m: number) => (m === 0 ? 'never' : `after ${m} min`)
+
+/**
+ * What saving the setup guide changes in the saved safety settings, so its
+ * review can say so the way Settings does (old → new). `looser` marks a
+ * change that protects less: a protect pattern removed, or locking later or
+ * never.
+ */
+export function safetyChanges(saved: { protect: string[]; lockAfterMinutes: number }, next: { protect: string[]; lockAfterMinutes: number }): SafetyChange[] {
+  const out: SafetyChange[] = []
+  if (saved.protect.join('\n') !== next.protect.join('\n')) {
+    const removed = saved.protect.filter((p) => !next.protect.includes(p))
+    out.push({
+      label: 'protected names',
+      from: saved.protect.length ? saved.protect.join(', ') : 'none',
+      to: next.protect.length ? next.protect.join(', ') : 'none',
+      looser: removed.length > 0,
+    })
+  }
+  if (saved.lockAfterMinutes !== next.lockAfterMinutes) {
+    const was = saved.lockAfterMinutes
+    const now = next.lockAfterMinutes
+    out.push({ label: 'lock when idle', from: lockText(was), to: lockText(now), looser: was > 0 && (now === 0 || now > was) })
+  }
+  return out
+}

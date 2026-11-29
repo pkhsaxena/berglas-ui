@@ -298,6 +298,19 @@ function ReviewStep({ s, configPath }: { s: SetupState; configPath: string }) {
         </ul>
         {s.unreachable.length > 0 && <div className="t-number small">warning: couldn't list {s.unreachable.join(', ')} just now; they are added anyway and show the error when opened.</div>}
       </section>
+      {s.safetyChanges.length > 0 && (
+        <section aria-label="changes to saved safety settings">
+          <h3>changes to your saved safety settings</h3>
+          <ul className="clean setup-review">
+            {s.safetyChanges.map((c) => (
+              <li key={c.label} className={c.looser ? 't-number' : undefined}>
+                {c.label}: <span className="t-string">{c.from}</span> → <span className="t-string">{c.to}</span>
+                {c.looser && ' # warning: protects less than now'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-label="safety">
         <h3>safety</h3>
         <div>protected names: {s.protect.length ? <span className="t-string">{s.protect.join(', ')}</span> : <span className="muted">none</span>}</div>
