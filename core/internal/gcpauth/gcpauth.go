@@ -26,7 +26,14 @@ type Auth struct {
 
 // TokenSource returns tokens for the identity the core acts as, and the
 // project ADC names (may be empty).
+//
+// The token source outlives ctx: the core builds its clients during a
+// request and keeps them, and the Google libraries refresh tokens with the
+// context they were made with (gcloud's user credentials, under
+// impersonation). With the request's, every refresh failed with "context
+// canceled" once the first token ran out. ctx's values are kept.
 func (a Auth) TokenSource(ctx context.Context) (oauth2.TokenSource, string, error) {
+	ctx = context.WithoutCancel(ctx)
 	creds, err := google.FindDefaultCredentials(ctx, scope)
 	if err != nil {
 		return nil, "", err
