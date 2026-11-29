@@ -75,13 +75,15 @@ export function Versions({ base, versions, versionsError, shown, onView, titleTa
                   </tr>
                 </thead>
                 <tbody>
-                  {versions.map((v) => {
+                  {versions.map((v, i) => {
                     const id = versionOf(v)
                     const active = v === shown
                     return (
                       <tr key={id} className={active ? 'active' : undefined}>
                         <td className="t-prompt">{active ? '▶' : ''}</td>
-                        <td className="t-number">{id}</td>
+                        <td className="t-number">
+                          {id} {i === 0 && <span className="muted">(latest)</span>}
+                        </td>
                         <td className="muted">{stamp(v.updatedAt)}</td>
                         {d.canDiff && (
                           <td style={{ whiteSpace: 'nowrap' }}>
