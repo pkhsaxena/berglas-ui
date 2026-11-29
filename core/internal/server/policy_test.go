@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"berglas-ui/core/internal/config"
@@ -275,5 +277,46 @@ func TestWritesDontAnswerWithTheValue(t *testing.T) {
 		if strings.Contains(rec.Body.String(), value) || strings.Contains(rec.Body.String(), "plaintext") {
 			t.Fatalf("%s answered with the value: %s", c.path, rec.Body)
 		}
+	}
+}
+
+// TestConcurrentSettingsChangesAreAllAudited: tabs turning read-only on and
+// off at the same time. Each save's audit entry is taken from the config
+// just before and just after its own write, so the entries add up: every
+// off → on is matched by an on → off, apart from where it ended.
+func TestConcurrentSettingsChangesAreAllAudited(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "audit.log")
+	h := demoServer(t, "auditLog: "+logPath+"\n")
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i < 25; i++ {
+				v := (g+i)%2 == 0
+				if rec := post(h, "/api/config", fmt.Sprintf(`{"readOnly":%t}`, v)); rec.Code != http.StatusOK {
+					t.Errorf("save: %d %s", rec.Code, rec.Body)
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := strings.Count(string(b), "readOnly: false → true")
+	off := strings.Count(string(b), "readOnly: true → false")
+	rec := post(h, "/api/config", `{}`)
+	final := strings.Contains(rec.Body.String(), `"readOnly":true`)
+	want := 0
+	if final {
+		want = 1
+	}
+	if on-off != want {
+		t.Fatalf("audit has %d off→on and %d on→off, ending read-only=%v: a change is missing", on, off, final)
+	}
+	if on == 0 {
+		t.Fatal("no changes recorded")
 	}
 }

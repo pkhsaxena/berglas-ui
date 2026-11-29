@@ -153,7 +153,7 @@ func TestApplyWritesSeveralSettingsOnce(t *testing.T) {
 	yes, reveal, lock, zero := true, 15, 10, 0
 	protect := []string{"*-prod-*"}
 	audit, listen := "~/audit.log", "127.0.0.1:8740"
-	if err := f.Apply(Patch{
+	if _, _, err := f.Apply(Patch{
 		ReadOnly: &yes, Protect: &protect, RevealSeconds: &reveal, LockAfterMinutes: &lock, ClipboardClearSeconds: &zero,
 		AllowScreenCapture: &yes, CacheSeconds: &zero, CacheEntries: &lock, WatchMinutes: &lock, AuditLog: &audit, Listen: &listen, OpenBrowser: &yes,
 	}); err != nil {
@@ -195,7 +195,7 @@ func TestApplyIsAllOrNothing(t *testing.T) {
 		"zoom range":     {ReadOnly: &yes, Zoom: ptr(10)},
 		"two defaults":   {ReadOnly: &yes, Sources: &[]Source{{Backend: "storage", Parent: "a", Default: true}, {Backend: "sm", Parent: "b", Default: true}}},
 	} {
-		err := f.Apply(p)
+		_, _, err := f.Apply(p)
 		var invalid *InvalidError
 		if !errors.As(err, &invalid) {
 			t.Fatalf("%s: err %v, want an InvalidError", name, err)
@@ -207,7 +207,7 @@ func TestApplyIsAllOrNothing(t *testing.T) {
 			t.Fatalf("%s: file written although the patch was refused", name)
 		}
 	}
-	if err := f.Apply(Patch{}); err != nil {
+	if _, _, err := f.Apply(Patch{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -227,7 +227,7 @@ func TestSidebarCollapsedRoundTrip(t *testing.T) {
 		t.Fatal("the side bar starts open")
 	}
 	yes := true
-	if err := f.Apply(Patch{SidebarCollapsed: &yes}); err != nil {
+	if _, _, err := f.Apply(Patch{SidebarCollapsed: &yes}); err != nil {
 		t.Fatal(err)
 	}
 	again, err := Load(path)
@@ -255,7 +255,7 @@ func TestTwoProcessesShareTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := true
-	if err := mac.Apply(Patch{ReadOnly: &on}); err != nil {
+	if _, _, err := mac.Apply(Patch{ReadOnly: &on}); err != nil {
 		t.Fatal(err)
 	}
 	if !box.Get().ReadOnly {

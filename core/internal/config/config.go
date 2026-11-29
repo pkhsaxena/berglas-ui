@@ -641,26 +641,31 @@ func (p Patch) changes() []change {
 
 // Apply changes every setting the patch names and saves the file once: all
 // of them are written, or (a bad value, a file that cannot be written) none.
-// A bad value is an *InvalidError.
-func (f *File) Apply(p Patch) error {
+// A bad value is an *InvalidError. before and after are the config just
+// before and just after this change, read under the same lock, so a change
+// made at the same moment (another tab, another process) can't show up in
+// one and hide the other.
+func (f *File) Apply(p Patch) (before, after Config, err error) {
 	return f.apply(p.changes())
 }
 
 func (f *File) set(key string, value any, apply func(*Config)) error {
-	return f.apply([]change{{key, value, apply}})
+	_, _, err := f.apply([]change{{key, value, apply}})
+	return err
 }
 
-func (f *File) apply(changes []change) error {
-	if len(changes) == 0 {
-		return nil
-	}
+func (f *File) apply(changes []change) (Config, Config, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// another process's changes are kept, not written over
 	f.refreshLocked()
 	if f.stale != nil {
-		return f.stale
+		return f.cfg, f.cfg, f.stale
 	}
+	if len(changes) == 0 {
+		return f.cfg, f.cfg, nil
+	}
+	prev := f.cfg
 
 	// the whole config as it would be: one setting can make another invalid
 	next := f.cfg
@@ -668,7 +673,7 @@ func (f *File) apply(changes []change) error {
 		c.apply(&next)
 	}
 	if err := Validate(next); err != nil {
-		return &InvalidError{err}
+		return prev, prev, &InvalidError{err}
 	}
 
 	root := f.mapping()
@@ -677,7 +682,7 @@ func (f *File) apply(changes []change) error {
 		v := new(yaml.Node)
 		if err := v.Encode(c.value); err != nil {
 			root.Content = before
-			return err
+			return prev, prev, err
 		}
 		replaced := false
 		for i := 0; i+1 < len(root.Content); i += 2 {
@@ -696,10 +701,10 @@ func (f *File) apply(changes []change) error {
 	if err := f.write(); err != nil {
 		// keep the tree in step with the file on disk
 		root.Content = before
-		return err
+		return prev, prev, err
 	}
 	f.cfg = next
-	return nil
+	return prev, next, nil
 }
 
 // mapping returns the document's top-level mapping, creating it if the file

@@ -400,8 +400,10 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	before := s.cfg.Get()
-	if err := s.cfg.Apply(in); err != nil {
+	// before and after as Apply saw them, under the file's lock: read apart,
+	// a change made meanwhile could hide in between (read-only briefly off)
+	before, after, err := s.cfg.Apply(in)
+	if err != nil {
 		var invalid *config.InvalidError
 		if errors.As(err, &invalid) {
 			writeError(w, http.StatusBadRequest, "invalid", err.Error())
@@ -410,7 +412,6 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	after := s.cfg.Get()
 	out := configResp{Settings: after.Settings(), Path: s.cfg.Path(), Throwaway: s.ThrowawayConfig}
 	if changes := safetyChanges(before, after); len(changes) > 0 {
 		s.log.Info("safety settings changed", "changes", changes)
