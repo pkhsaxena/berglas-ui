@@ -191,3 +191,30 @@ func TestSecretManagerWritesByProjectNumberAreRefused(t *testing.T) {
 		}
 	}
 }
+
+// Writes the config turned down, and switches of the identity acted as, go
+// into the audit log.
+func TestRefusalsAndIdentitySwitchesAreAudited(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "audit.log")
+	h := demoServer(t, "auditLog: "+logPath+"\nprotect: [\"search-*\"]\n")
+	if rec := post(h, "/api/secrets/update", update); rec.Code != http.StatusPreconditionRequired {
+		t.Fatalf("protected write without confirm: %d", rec.Code)
+	}
+	if rec := post(h, "/api/credentials", `{"impersonateServiceAccount":"deploy@example-project.iam.gserviceaccount.com"}`); rec.Code != http.StatusOK {
+		t.Fatalf("switch identity: %d %s", rec.Code, rec.Body)
+	}
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := string(b)
+	for _, want := range []string{
+		`"action":"refused","backend":"storage","parent":"demo-bucket","name":"search-api-key"`,
+		`"request":"POST /api/secrets/update","result":"error","error":"confirm_required:`,
+		`"action":"settings change","changes":["act as: (your own login) → deploy@example-project.iam.gserviceaccount.com"]`,
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("audit log lacks %s:\n%s", want, log)
+		}
+	}
+}

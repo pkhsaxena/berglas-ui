@@ -744,13 +744,15 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("passkey registered", "name", c.name, "file", s.Passkeys.Path())
+	// who can sign in changed: on record
+	auditErr := s.record(r.Context(), auditEntry{Action: "passkey added", Changes: []string{c.name}}, nil)
 	if sess.setup {
 		// the first passkey exists: no setup session is needed any more
 		s.signIn.dropSetup()
 		id := s.signIn.newSession(session{expires: time.Now().Add(sessionTTL), cred: credID(cred.ID)})
 		s.setSessionCookie(w, r, id, sessionTTL)
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeOK(w, map[string]any{"ok": true}, auditErr)
 }
 
 // POST /api/auth/signout: signing out, and the browser's lock (which ends
@@ -804,6 +806,12 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	name := in.ID
+	for _, k := range s.Passkeys.list() {
+		if k.ID == in.ID {
+			name = k.Name
+		}
+	}
 	if err := s.Passkeys.remove(in.ID); err != nil {
 		code := http.StatusInternalServerError
 		switch {
@@ -817,5 +825,7 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signIn.dropCred(in.ID)
 	s.log.Info("passkey removed", "file", s.Passkeys.Path())
-	s.handlePasskeyList(w, r)
+	// who can sign in changed: on record
+	auditErr := s.record(r.Context(), auditEntry{Action: "passkey removed", Changes: []string{name}}, nil)
+	writeOK(w, map[string]any{"passkeys": s.Passkeys.list(), "file": s.Passkeys.Path()}, auditErr)
 }

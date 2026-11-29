@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -84,6 +85,21 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := gcpauth.Auth{Impersonate: in.ImpersonateServiceAccount, QuotaProject: in.QuotaProject}
+	// on record before the switch, so the entry names the identity that made it
+	old := s.auth()
+	var changes []string
+	orADC := func(v string) string { return cmp.Or(v, "(your own login)") }
+	orNone := func(v string) string { return cmp.Or(v, "(none)") }
+	if old.Impersonate != a.Impersonate {
+		changes = append(changes, fmt.Sprintf("act as: %s → %s", orADC(old.Impersonate), orADC(a.Impersonate)))
+	}
+	if old.QuotaProject != a.QuotaProject {
+		changes = append(changes, fmt.Sprintf("quota project: %s → %s", orNone(old.QuotaProject), orNone(a.QuotaProject)))
+	}
+	var auditErr string
+	if len(changes) > 0 {
+		auditErr = s.record(r.Context(), auditEntry{Action: "settings change", Changes: changes}, nil)
+	}
 	if sw, ok := s.svc.(authSwitcher); ok {
 		sw.SetAuth(a)
 	}
@@ -94,7 +110,7 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	s.audit.actor = "" // the audit log names the new identity from now on
 	s.audit.mu.Unlock()
 	s.log.Info("identity switched", "impersonate", a.Impersonate, "quotaProject", a.QuotaProject)
-	s.handleGetConfig(w, r)
+	writeJSON(w, http.StatusOK, configResp{Settings: s.cfg.Get().Settings(), Path: s.cfg.Path(), Throwaway: s.ThrowawayConfig, AuditError: auditErr})
 }
 
 // New builds a server. token must be a random per-launch secret.
@@ -336,18 +352,31 @@ func (s *Server) guard(w http.ResponseWriter, r *http.Request, backend secrets.B
 	c := s.cfg.Get()
 	// by number, a project would slip past the rules set for its ID
 	if backend == secrets.SecretManager && config.IsProjectNumber(parent) {
-		writeError(w, http.StatusBadRequest, "project_number", parent+" is a project number: write with the project's ID, so the read-only and protect rules apply")
+		s.refuse(w, r, http.StatusBadRequest, "project_number", parent+" is a project number: write with the project's ID, so the read-only and protect rules apply", backend, parent, name)
 		return false
 	}
 	if c.ReadOnlyFor(string(backend), parent) {
-		writeError(w, http.StatusForbidden, "read_only", "read-only by config — writes to this source are turned off")
+		s.refuse(w, r, http.StatusForbidden, "read_only", "read-only by config — writes to this source are turned off", backend, parent, name)
 		return false
 	}
 	if name != "" && c.ProtectedFor(string(backend), parent, name) && r.Header.Get(ConfirmHeader) != name {
-		writeError(w, http.StatusPreconditionRequired, "confirm_required", name+" is protected by config — confirm the write (send its name in "+ConfirmHeader+")")
+		s.refuse(w, r, http.StatusPreconditionRequired, "confirm_required", name+" is protected by config — confirm the write (send its name in "+ConfirmHeader+")", backend, parent, name)
 		return false
 	}
 	return true
+}
+
+// refuse answers a write the config forbids, and puts the attempt in the
+// audit log: a write turned down by read-only or protect is worth knowing
+// about. A failure to log it is passed on like any other write's.
+func (s *Server) refuse(w http.ResponseWriter, r *http.Request, status int, code, msg string, backend secrets.Backend, parent, name string) {
+	e := auditEntry{Action: "refused", Backend: string(backend), Parent: parent, Name: name, Request: r.Method + " " + r.URL.Path}
+	auditErr := s.record(r.Context(), e, errors.New(code+": "+msg))
+	body := map[string]any{"error": apiError{Code: code, Message: msg}}
+	if auditErr != "" {
+		body["auditError"] = auditErr
+	}
+	writeJSON(w, status, body)
 }
 
 // handleSetConfig saves the settings that are present, all in one write of

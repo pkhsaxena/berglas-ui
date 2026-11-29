@@ -77,14 +77,15 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
   } catch {
     throw new ApiError(res.status, 'bad_response', `unexpected response (${res.status})`)
   }
+  // also on a refusal: the core logs refused writes too
+  const auditError = (data as { auditError?: string }).auditError
+  if (auditError && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUDIT_ERROR_EVENT, { detail: auditError }))
   if (!res.ok) {
     // the core ended this browser's session (another browser locked, the sign-in ran out)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
     const e = (data as { error?: { code: string; message: string } }).error
     throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`)
   }
-  const auditError = (data as { auditError?: string }).auditError
-  if (auditError) window.dispatchEvent(new CustomEvent(AUDIT_ERROR_EVENT, { detail: auditError }))
   return data as T
 }
 

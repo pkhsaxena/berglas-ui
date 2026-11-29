@@ -24,6 +24,7 @@ type auditEntry struct {
 	Members []string  `json:"members,omitempty"` // grant / revoke
 	Path    string    `json:"path,omitempty"`    // export: the file written
 	Changes []string  `json:"changes,omitempty"` // settings: "name: old → new"
+	Request string    `json:"request,omitempty"` // refused: the request the core turned down
 	Result  string    `json:"result"`            // ok | error
 	Error   string    `json:"error,omitempty"`
 }

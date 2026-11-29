@@ -196,7 +196,18 @@ func (c *pkClient) signIn(k *softKey) *httptest.ResponseRecorder {
 
 func newPasskeyServer(t *testing.T) (http.Handler, string) {
 	t.Helper()
+	return newPasskeyServerWith(t, "")
+}
+
+// newPasskeyServerWith is newPasskeyServer with this config file.
+func newPasskeyServerWith(t *testing.T, cfgBody string) (http.Handler, string) {
+	t.Helper()
 	dir := t.TempDir()
+	if cfgBody != "" {
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfgBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cfg, err := config.Load(filepath.Join(dir, "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -592,4 +603,34 @@ func TestSignInPromptFloodCantBlockSignIn(t *testing.T) {
 	c.want(c.signIn(k), http.StatusOK, "sign in after a flood")
 	// the flood didn't use up the register prompts either
 	signedIn.begin("/api/auth/register/begin", `{"name":"another"}`)
+}
+
+// Who can sign in is a security change: adding and removing a passkey go
+// into the audit log, by name.
+func TestPasskeyChangesAreAudited(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "audit.log")
+	h, _ := newPasskeyServerWith(t, "auditLog: "+logPath+"\n")
+	_, c := registered(t, h)
+	c.want(c.register(newSoftKey(t), "laptop"), http.StatusOK, "second passkey")
+	var list struct {
+		Passkeys []PasskeyInfo `json:"passkeys"`
+	}
+	if err := json.Unmarshal(c.do(http.MethodGet, pkHost, "/api/passkeys", "").Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range list.Passkeys {
+		if k.Name == "laptop" {
+			c.want(c.do(http.MethodPost, pkHost, "/api/passkeys/delete", `{"id":"`+k.ID+`"}`), http.StatusOK, "remove laptop")
+		}
+	}
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := string(b)
+	for _, want := range []string{`"action":"passkey added","changes":["key"]`, `"action":"passkey added","changes":["laptop"]`, `"action":"passkey removed","changes":["laptop"]`} {
+		if !strings.Contains(log, want) {
+			t.Errorf("audit log lacks %s:\n%s", want, log)
+		}
+	}
 }

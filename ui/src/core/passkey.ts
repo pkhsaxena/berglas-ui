@@ -31,7 +31,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   } catch {
     throw new ApiError(0, 'offline', 'cannot reach the core — is berglas-ui still running?')
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } }
+  const data = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string }; auditError?: string }
+  // a passkey added or removed that couldn't go into the audit log: shown like a write's
+  if (data.auditError && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('berglas-ui:audit-error', { detail: data.auditError }))
   if (!res.ok) throw new ApiError(res.status, data.error?.code ?? 'error', data.error?.message ?? `request failed (${res.status})`)
   return data as T
 }

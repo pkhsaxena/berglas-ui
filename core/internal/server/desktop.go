@@ -179,11 +179,11 @@ func (s *Server) DesktopHandler(d Desktop) http.Handler {
 		}
 		// by number, a project would slip past the protect rules set for its ID
 		if in.Backend == secrets.SecretManager && config.IsProjectNumber(in.Parent) {
-			writeError(w, http.StatusBadRequest, "project_number", in.Parent+" is a project number: save with the project's ID, so the protect rules apply")
+			s.refuse(w, r, http.StatusBadRequest, "project_number", in.Parent+" is a project number: save with the project's ID, so the protect rules apply", in.Backend, in.Parent, in.Name)
 			return
 		}
 		if s.cfg.Get().ProtectedFor(string(in.Backend), in.Parent, in.Name) && r.Header.Get(ConfirmHeader) != in.Name {
-			writeError(w, http.StatusPreconditionRequired, "confirm_required", in.Name+" is protected by config — confirm saving it to a file (send its name in "+ConfirmHeader+")")
+			s.refuse(w, r, http.StatusPreconditionRequired, "confirm_required", in.Name+" is protected by config — confirm saving it to a file (send its name in "+ConfirmHeader+")", in.Backend, in.Parent, in.Name)
 			return
 		}
 		ctx, cancel := timeout(r)
