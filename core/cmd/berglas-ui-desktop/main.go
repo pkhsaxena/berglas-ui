@@ -83,8 +83,15 @@ type shell struct {
 	pending []config.SecretRef
 	// notified records watch notifications during a self-test (none are shown)
 	notified []string
+
+	// notifyMu is held while a notification is sent, which the first time
+	// waits for the user to answer the permission prompt (minutes, maybe):
+	// apart from mu, so links and the page loading don't wait with it
+	notifyMu sync.Mutex
 	// notify is the system notification state: 0 unknown, 1 allowed, -1 not available or refused
 	notify int
+	// notifyReady: the notification service is set up (once)
+	notifyReady bool
 }
 
 // openLink takes a berglas-ui:// link from macOS and opens the secret it
@@ -131,17 +138,38 @@ func (s *shell) watchChanged(log *slog.Logger, c server.Change) {
 	}
 	wruntime.WindowExecJS(s.ctx, "window.berglasUI && window.berglasUI.run('watchChanged')")
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.saveDir != "" { // self-test: record instead of showing
 		s.notified = append(s.notified, title)
+		s.mu.Unlock()
 		return
 	}
-	if s.notify == 0 {
-		s.notify = -1
+	s.mu.Unlock()
+	// not on the caller's time: the watch check (also "check now") would wait
+	// for the permission prompt
+	go s.notifyChange(log, "watch-"+c.Backend+"-"+c.Parent+"-"+c.Name, title, body)
+}
+
+// notifyChange shows a system notification, asking for permission the
+// first time. A prompt left unanswered (it times out) is asked again next
+// time; only a refusal, or no notifications at all, stops them.
+func (s *shell) notifyChange(log *slog.Logger, id, title, body string) {
+	s.notifyMu.Lock()
+	defer s.notifyMu.Unlock()
+	if s.notify == 0 && !s.notifyReady {
 		if err := wruntime.InitializeNotifications(s.ctx); err != nil {
 			log.Warn("notifications unavailable", "err", err)
-		} else if ok, err := wruntime.RequestNotificationAuthorization(s.ctx); err != nil || !ok {
-			log.Warn("notifications not allowed", "err", err)
+			s.notify = -1
+			return
+		}
+		s.notifyReady = true
+	}
+	if s.notify == 0 {
+		if ok, err := wruntime.RequestNotificationAuthorization(s.ctx); err != nil {
+			log.Warn("notification permission not answered; asked again next time", "err", err)
+			return
+		} else if !ok {
+			log.Warn("notifications not allowed")
+			s.notify = -1
 		} else {
 			s.notify = 1
 		}
@@ -149,7 +177,7 @@ func (s *shell) watchChanged(log *slog.Logger, c server.Change) {
 	if s.notify != 1 {
 		return
 	}
-	if err := wruntime.SendNotification(s.ctx, wruntime.NotificationOptions{ID: "watch-" + c.Backend + "-" + c.Parent + "-" + c.Name, Title: title, Body: body}); err != nil {
+	if err := wruntime.SendNotification(s.ctx, wruntime.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
 		log.Warn("notification failed", "err", err)
 	}
 }
