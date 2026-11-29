@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { type DriftColumn, type DriftTable, driftTable } from '../drift'
 import type { Matrix } from '../overview'
@@ -20,11 +20,15 @@ export function useDrift(source: Source | null, matrix: Matrix | null) {
   const [table, setTable] = useState<{ id: string; service: string; table: DriftTable } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  /** numbers each run: only the latest one writes (an earlier run can answer last) */
+  const seq = useRef(0)
 
   useEffect(() => {
+    seq.current++ // a run for the source left behind is dropped
     setServiceState(null)
     setTable(null)
     setError('')
+    setLoading(false)
   }, [id])
 
   const columnsFor = useCallback(
@@ -43,14 +47,16 @@ export function useDrift(source: Source | null, matrix: Matrix | null) {
       setError('')
       if (!cols) return setError(`no ${svc} in the matrix`)
       const names = cols.map((c) => c.name).filter((n): n is string => !!n)
+      const mine = ++seq.current
       setLoading(true)
       try {
         const secrets = await api.drift(source.backend, source.parent, names)
+        if (mine !== seq.current) return
         setTable({ id: sourceId(source), service: svc, table: driftTable(cols, secrets) })
       } catch (e) {
-        setError(`couldn't compare ${svc} — ${errText(e)}`)
+        if (mine === seq.current) setError(`couldn't compare ${svc} — ${errText(e)}`)
       } finally {
-        setLoading(false)
+        if (mine === seq.current) setLoading(false)
       }
     },
     [source, columnsFor],
