@@ -97,6 +97,23 @@ test('a multi-line value that would not read back is refused', () => {
   expect(() => setKey('', 'K', 'a\nOTHER=1')).toThrow(/looks like another KEY=value/)
 })
 
+test('an edit that would open a quote over the lines below it is refused', () => {
+  const t = "A='abc'\n# don't touch B\nB=1\n"
+  // deleting the closing quote would take the comment into A's value
+  expect(() => setLineValue(t, 0, "'abc")).toThrow(/open quote on line 1/)
+  expect(() => setLineValue(t, 0, '"abc')).not.toThrow() // no " below to close it
+  // closing it again, or never opening it, is fine
+  expect(setLineValue(t, 0, "'abcd'")).toBe("A='abcd'\n# don't touch B\nB=1\n")
+  expect(setLineValue(t, 0, "abc'")).toBe("A=abc'\n# don't touch B\nB=1\n")
+  // removing the key line that stopped an open quote's search
+  const u = "A='open\nB=1\n# it's\n"
+  expect(() => removeLine(u, 1)).toThrow(/open quote on line 1/)
+  expect(removeLine(u, 2)).toBe("A='open\nB=1\n")
+  // a file that already reads a value across lines keeps editing as before
+  const v = "A='x\n# y'\nB=1\n"
+  expect(setLineValue(v, 1, '2')).toBe("A='x\n# y'\nB=2\n")
+})
+
 test('pasted KEY=value lines become keys; other text pastes as text', () => {
   const lines = '# from .env.example\nA=1\n\nB="two"\n'
   expect(pastedPairs(lines, false)).toEqual([{ key: 'A', value: '1' }, { key: 'B', value: '"two"' }])

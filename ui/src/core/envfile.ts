@@ -102,8 +102,22 @@ export function looksLikeEnv(text: string): boolean {
 
 export const isValidKey = (k: string) => KEY.test(k)
 
+/**
+ * Applies an edit to the logical lines. Refused when the result wouldn't read
+ * back as those same lines: a value left with an open quote (half typed, say)
+ * would take the lines below it into the value, a comment saved inside a
+ * secret without anyone seeing it.
+ */
 function rewrite(text: string, edit: (lines: string[]) => string[]): string {
-  return edit(logicalLines(text).map((l) => l.text)).join('\n')
+  const lines = edit(logicalLines(text).map((l) => l.text))
+  const out = lines.join('\n')
+  const back = logicalLines(out)
+  const i = back.findIndex((l, k) => l.text !== lines[k])
+  if (i >= 0 || back.length !== lines.length) {
+    const at = back[i >= 0 ? i : back.length - 1].line
+    throw new Error(`an open quote on line ${at} would take the lines below it into its value: close the quote (type the closing one first)`)
+  }
+  return out
 }
 
 const eol = (line: string) => (line.endsWith('\r') ? '\r' : '')
