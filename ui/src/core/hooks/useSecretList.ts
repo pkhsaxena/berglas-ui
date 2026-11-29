@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Secret } from '../api'
 import { listKey, metaCache } from '../cache'
 import { onRefresh } from '../refresh'
@@ -19,20 +19,29 @@ export function useSecretList(source: Source | null, enabled: boolean, rev = 0) 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<{ id: string; message: string } | null>(null)
   const [filter, setFilter] = useState('')
+  /**
+   * numbers each load: only the latest one writes. Answers can arrive out of
+   * order (a slow source left for another, or a refresh begun before a
+   * create landing after the reload that shows it), and an older one would
+   * put back an older list.
+   */
+  const seq = useRef(0)
 
   const refresh = useCallback(async () => {
     if (!source) return
     const forId = sourceId(source)
+    const mine = ++seq.current
     setLoading(true)
     setError(null)
     try {
       const list = (await api.list(source.backend, source.parent)).sort((a, b) => a.name.localeCompare(b.name))
+      if (mine !== seq.current) return
       metaCache.set(listKey(source), list)
       setData({ id: forId, list })
     } catch (e) {
-      setError({ id: forId, message: errText(e) })
+      if (mine === seq.current) setError({ id: forId, message: errText(e) })
     } finally {
-      setLoading(false)
+      if (mine === seq.current) setLoading(false)
     }
     // rev is a dependency so bumping it reloads
     // eslint-disable-next-line react-hooks/exhaustive-deps
