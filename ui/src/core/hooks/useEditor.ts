@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, ApiError, encodeText, type Ref, type Secret, versionOf } from '../api'
 import { type Diff, diffValues, reapplyEnv, reapplyLosses } from '../diff'
 import { lintEnv } from '../envlint'
@@ -47,6 +47,12 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
   const [pasted, setPasted] = useState<Pasted | null>(null)
 
   const fail = (e: unknown) => setError(errText(e))
+  /**
+   * numbers start, reapply and cancel: a load still decrypting when you
+   * cancel or pick another of them is dropped, so it can't reopen a closed
+   * editor or overwrite the newer choice
+   */
+  const run = useRef(0)
 
   /**
    * Loads the latest value. With `restore`, the draft starts as that older
@@ -56,16 +62,19 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
    * so: there is nothing to review unless it is saved unchanged on purpose.
    */
   const start = async (restore?: string, file?: { name: string; text: string }, fresh = false) => {
+    const mine = ++run.current
     setPhase('loading')
     setError('')
     setOverlaps([])
     try {
       // fresh: after a conflict latestId is out of date, so ask the core for its newest
       const latest = await readValue({ ...base, version: fresh ? undefined : latestId })
+      if (mine !== run.current) return
       if (latest.value.text === null) throw new Error('binary value — only text secrets can be edited here')
       let text = latest.value.text
       if (restore) {
         const old = await readValue({ ...base, version: restore })
+        if (mine !== run.current) return
         if (old.value.text === null) throw new Error('that version is binary — it cannot be restored here')
         text = old.value.text
       }
@@ -85,12 +94,14 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
         if (file) setError(`${file.name} is the same as the current value: nothing changed`)
       }
     } catch (e) {
+      if (mine !== run.current) return
       fail(e)
       setPhase('idle')
     }
   }
 
   const cancel = () => {
+    run.current++ // a start or reapply still loading is dropped
     setPhase('idle')
     setLoaded(null)
     setDraft('')
@@ -242,8 +253,10 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
       setError(`can't reapply: it only carries key values, and your edits to ${parts.join(' and ')} (comments, export, a repeated key) would be lost. Start over from the latest and make them again.`)
       return
     }
+    const mine = ++run.current
     try {
       const latest = await readValue({ ...base, version: undefined })
+      if (mine !== run.current) return // cancelled, or started over, meanwhile
       if (latest.value.text === null) throw new Error('the latest version is binary')
       const r = reapplyEnv(loaded.text, draft, latest.value.text)
       setLoaded({ secret: latest.secret, text: latest.value.text })
@@ -252,7 +265,7 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
       setPhase(r.text === latest.value.text ? 'editing' : 'review')
       if (r.text === latest.value.text) setError('the latest version already has all your changes')
     } catch (e) {
-      fail(e)
+      if (mine === run.current) fail(e)
     }
   }
 
