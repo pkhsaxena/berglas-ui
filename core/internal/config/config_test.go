@@ -283,3 +283,38 @@ func TestTwoProcessesShareTheFile(t *testing.T) {
 		t.Fatalf("saving over a broken file: %v", err)
 	}
 }
+
+// The file holds the safety settings: one that other users can write is
+// refused, at start and when it changes under a running core.
+func TestConfigWritableByOthersIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("readOnly: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Fatalf("load a world-writable config: %v", err)
+	}
+	// someone else rewrites it with read-only off: not taken, and saving is refused
+	if err := os.WriteFile(path, []byte("readOnly: false\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(path, 0o666)
+	if !f.Get().ReadOnly {
+		t.Fatal("a running core took read-only off from a world-writable file")
+	}
+	if err := f.SetTheme("dark"); err == nil {
+		t.Fatal("saving over a world-writable file")
+	}
+	// fixed: taken again
+	os.Chmod(path, 0o600)
+	if f.Get().ReadOnly {
+		t.Fatal("the fixed file's readOnly: false wasn't taken")
+	}
+}

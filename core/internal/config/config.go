@@ -269,7 +269,10 @@ func Load(path string) (*File, error) {
 	return f, nil
 }
 
-// readFile reads path and the details of the very file it read.
+// readFile reads path and the details of the very file it read. It refuses
+// a file other users can write: the file holds the safety settings
+// (readOnly, protect, the audit log, the identity acted as), so anyone who
+// can write it could turn them off.
 func readFile(path string) ([]byte, os.FileInfo, error) {
 	h, err := os.Open(path)
 	if err != nil {
@@ -279,6 +282,9 @@ func readFile(path string) ([]byte, os.FileInfo, error) {
 	fi, err := h.Stat()
 	if err != nil {
 		return nil, nil, err
+	}
+	if fi.Mode().Perm()&0o022 != 0 {
+		return nil, nil, fmt.Errorf("%s can be changed by other users (mode %v): anyone who can write it can turn off read-only, protected names and the audit log. Run: chmod 600 %s", path, fi.Mode().Perm(), path)
 	}
 	b, err := io.ReadAll(h)
 	return b, fi, err
