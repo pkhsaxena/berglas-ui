@@ -113,30 +113,45 @@ export function useCompare(pinned: Pinned, other: Ref | null, otherLatestId?: st
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef<number | undefined>(undefined)
+  // numbers each compare; clearing bumps it, so one still decrypting is dropped
+  const seq = useRef(0)
 
   const clear = useCallback(() => {
+    seq.current++
     window.clearTimeout(timer.current)
     setResult(null)
+    setBusy(false)
   }, [])
 
   useEffect(() => clear, [clear])
 
+  // Esc hides values on screen: this diff shows them too
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') clear()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [clear])
+
   const run = async () => {
     if (!other) return
     if (pinned.value && pinned.value.text === null) return setError('the pinned value is binary — only text can be compared')
+    const mine = ++seq.current
     setBusy(true)
     setError('')
     try {
       const [pin, cur] = await Promise.all([pinned.value ?? readValue(pinned.ref).then((r) => r.value), readValue({ ...other, version: otherLatestId })])
+      if (mine !== seq.current) return
       if (pin.text === null) throw new Error(`the pinned ${pinned.ref.name} is binary — only text can be compared`)
       if (cur.value.text === null) throw new Error(`${other.name} is binary — only text can be compared`)
       setResult({ ...diffValues(pin.text, cur.value.text, !!pin.env && !!cur.value.env), current: cur.secret })
       window.clearTimeout(timer.current)
       timer.current = scheduleHide(revealSeconds, () => setResult(null))
     } catch (e) {
-      setError(errText(e))
+      if (mine === seq.current) setError(errText(e))
     } finally {
-      setBusy(false)
+      if (mine === seq.current) setBusy(false)
     }
   }
 
