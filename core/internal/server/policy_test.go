@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -215,6 +216,48 @@ func TestRefusalsAndIdentitySwitchesAreAudited(t *testing.T) {
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("audit log lacks %s:\n%s", want, log)
+		}
+	}
+}
+
+// echoStore hands back the value with a write's result, as the berglas
+// library does with Google Cloud.
+type echoStore struct{ secrets.Store }
+
+func (e echoStore) Create(ctx context.Context, in secrets.CreateInput) (secrets.Secret, error) {
+	s, err := e.Store.Create(ctx, in)
+	s.Plaintext = in.Plaintext
+	return s, err
+}
+
+func (e echoStore) Update(ctx context.Context, in secrets.UpdateInput) (secrets.Secret, error) {
+	s, err := e.Store.Update(ctx, in)
+	s.Plaintext = in.Plaintext
+	return s, err
+}
+
+// Only a read answers with a value: a create or update answers with the new
+// version, never the value just written.
+func TestWritesDontAnswerWithTheValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(testToken, echoStore{secrets.NewDemo()}, cfg, nil, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Demo = true
+	h := s.Handler()
+	value := "dG9wLXNlY3JldC12YWx1ZQ==" // base64("top-secret-value")
+	for _, c := range []struct{ path, body string }{
+		{"/api/secrets/update", `{"backend":"storage","parent":"demo-bucket","name":"search-api-key","plaintext":"` + value + `"}`},
+		{"/api/secrets/create", `{"backend":"storage","parent":"demo-bucket","name":"brand-new","kmsKey":"k","plaintext":"` + value + `"}`},
+	} {
+		rec := post(h, c.path, c.body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.path, rec.Code, rec.Body)
+		}
+		if strings.Contains(rec.Body.String(), value) || strings.Contains(rec.Body.String(), "plaintext") {
+			t.Fatalf("%s answered with the value: %s", c.path, rec.Body)
 		}
 	}
 }

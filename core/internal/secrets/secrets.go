@@ -321,7 +321,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Secret, error) {
 	if err != nil {
 		return Secret{}, err
 	}
-	return fromBerglas(in.Backend, sec), nil
+	return written(in.Backend, sec), nil
+}
+
+// written is a write's result: the new version's metadata. berglas hands
+// back the value too, which only Read returns.
+func written(b Backend, sec *berglas.Secret) Secret {
+	out := fromBerglas(b, sec)
+	out.Plaintext = nil
+	return out
 }
 
 // UpdateInput writes a new value. The expected* fields carry what the caller
@@ -382,7 +390,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (Secret, error) {
 		}
 		return Secret{}, err
 	}
-	return fromBerglas(in.Backend, sec), nil
+	return written(in.Backend, sec), nil
 }
 
 // Delete removes a secret.

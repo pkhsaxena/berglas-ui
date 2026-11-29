@@ -520,6 +520,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.markSeen(string(in.Backend), in.Parent, in.Name, versionOf(sec))
 	s.log.Info("secret created", "backend", in.Backend, "parent", in.Parent, "name", in.Name)
+	sec.Plaintext = nil // whatever the store gave back: only a read answers with the value
 	writeOK(w, map[string]any{"secret": sec}, audit)
 }
 
@@ -538,6 +539,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.markSeen(string(in.Backend), in.Parent, in.Name, versionOf(sec))
 	s.log.Info("secret updated", "backend", in.Backend, "parent", in.Parent, "name", in.Name)
+	sec.Plaintext = nil // whatever the store gave back: only a read answers with the value
 	writeOK(w, map[string]any{"secret": sec}, audit)
 }
 

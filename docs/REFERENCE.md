@@ -505,8 +505,8 @@ including read-only, protect, the audit log and `no-store`. On top of that:
 | GET | `/api/secrets/versions` | `backend, parent, name` |
 | POST | `/api/secrets/read` | `{backend, parent, name, version?}` |
 | POST | `/api/secrets/drift` | `{backend, parent, names}` → per-key fingerprints, never values |
-| POST | `/api/secrets/create` | `{backend, parent, name, plaintext, kmsKey?, locations?}` |
-| POST | `/api/secrets/update` | `{backend, parent, name, plaintext, expectedGeneration?, expectedMetageneration?, expectedVersion?, createIfMissing?}` |
+| POST | `/api/secrets/create` | `{backend, parent, name, plaintext, kmsKey?, locations?}`; answers with the new version's metadata, never the value |
+| POST | `/api/secrets/update` | `{backend, parent, name, plaintext, expectedGeneration?, expectedMetageneration?, expectedVersion?, createIfMissing?}`; answers with the new version's metadata, never the value |
 | POST | `/api/secrets/delete` | `{backend, parent, name}` |
 | POST | `/api/secrets/grant`, `/revoke` | `{backend, parent, name, members}` |
 | GET, POST | `/api/watch`, `/api/watch/ack`, `/api/watch/check` | changes to watched secrets; ack takes `{backend, parent, name}` |
