@@ -530,9 +530,15 @@ export default function App() {
                       }
                     }}
                     onAdd={(s) => {
-                      const err = app.addSource(s)
-                      if (!err) setSelected(null)
-                      return err
+                      const err = app.checkSource(s)
+                      if (err) return err
+                      leave.guard(() => {
+                        app.addSource(s)
+                        setSelected(null)
+                        setCreating(false)
+                        setView('secret')
+                      })
+                      return ''
                     }}
                     onRemove={(s) => {
                       // removing the open source closes what is open in it

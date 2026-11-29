@@ -154,13 +154,20 @@ export function useApp() {
     })
   }
 
-  /** Returns an error message, or '' when the source was added. */
-  const addSource = (s: Source): string => {
+  /** Returns why the source can't be added, or '' when it can. */
+  const checkSource = (s: Source): string => {
     const parent = s.parent.trim()
     if (!parent) return s.backend === 'storage' ? 'enter a bucket name' : 'enter a project id'
     if (/[\s/]/.test(parent)) return 'no spaces or slashes — just the bucket or project id'
-    const src = { backend: s.backend, parent }
-    if (sources.some((x) => sourceId(x) === sourceId(src))) return 'already added'
+    if (sources.some((x) => sourceId(x) === sourceId({ backend: s.backend, parent }))) return 'already added'
+    return ''
+  }
+
+  /** Returns an error message, or '' when the source was added. */
+  const addSource = (s: Source): string => {
+    const err = checkSource(s)
+    if (err) return err
+    const src = { backend: s.backend, parent: s.parent.trim() }
     saveSources([...sources, src])
     setActive(src)
     return ''
@@ -283,5 +290,5 @@ export function useApp() {
       .catch((e) => setConfigError(`couldn't switch skin — ${errText(e)}`))
   }
 
-  return { session, retry, signIn, saveSettings, favorites: base.favorites, recent: base.recent, watch: base.watch, toggleFavorite, toggleWatch, noteRecent, removeRecent, recentCollapsed: base.recentCollapsed, setRecentCollapsed, sidebarCollapsed: base.sidebarCollapsed, setSidebarCollapsed, identity: base.credentials, setIdentity, identityRev, switching, zoom: base.zoom, setZoom, skin, setSkin, theme, setTheme, setTimeZone, setEnvOrder, settings, sources, configPath, demo, configError, addSource, removeSource, removed: removed?.source ?? null, undoRemove, dismissRemoved: () => setRemoved(null), active, setActive }
+  return { session, retry, signIn, saveSettings, favorites: base.favorites, recent: base.recent, watch: base.watch, toggleFavorite, toggleWatch, noteRecent, removeRecent, recentCollapsed: base.recentCollapsed, setRecentCollapsed, sidebarCollapsed: base.sidebarCollapsed, setSidebarCollapsed, identity: base.credentials, setIdentity, identityRev, switching, zoom: base.zoom, setZoom, skin, setSkin, theme, setTheme, setTimeZone, setEnvOrder, settings, sources, configPath, demo, configError, checkSource, addSource, removeSource, removed: removed?.source ?? null, undoRemove, dismissRemoved: () => setRemoved(null), active, setActive }
 }
