@@ -150,7 +150,8 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
     setKeys: (pairs: { key: string; value: string }[]): boolean => {
       const had = new Set(pairKeys(draft))
       if (!tryEdit(() => pairs.reduce((t, p) => setKey(t, p.key, p.value), draft))) return false
-      const fresh = pairs.map((p) => p.key).filter((k) => !had.has(k))
+      // once each: a key pasted twice (NEW=1, NEW=2) is one new row
+      const fresh = [...new Set(pairs.map((p) => p.key))].filter((k) => !had.has(k))
       setAdded((a) => [...a.filter((x) => !fresh.includes(x)), ...fresh])
       return true
     },
