@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { refString, type Secret } from '../../../core/api'
-import { CONFIRM_WORD, typedConfirm } from '../../../core/settings'
+import { CONFIRM_WORD, readOnlyFor, typedConfirm, useSettings } from '../../../core/settings'
 import { toneOfSecret } from '../../../core/envtone'
 import { useCreate } from '../../../core/hooks/useCreate'
 import type { Source } from '../../../core/sources'
@@ -22,6 +22,8 @@ type Props = {
 
 export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, initial }: Props) {
   const c = useCreate(source, onCreated, initial)
+  // the source can turn read-only while the form is open
+  const readOnly = readOnlyFor(useSettings(), source)
   const dirty = c.name.trim() !== '' || c.text !== ''
   useEffect(() => {
     onDirty?.(dirty ? `the new secret${c.name.trim() ? ` ${c.name.trim()}` : ''}` : null)
@@ -123,7 +125,8 @@ export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, 
               <button
                 className={toneOfSecret(c.ref.name, source.group) === 'prod' ? 'primary prod' : 'primary'}
                 onClick={() => c.save(c.isProtected ? c.ref.name : undefined)}
-                disabled={c.phase === 'saving' || (c.isProtected && !typedConfirm(typed))}
+                disabled={readOnly || c.phase === 'saving' || (c.isProtected && !typedConfirm(typed))}
+                title={readOnly ? 'read-only by config: the core refuses writes to this source' : undefined}
               >
                 {c.phase === 'saving' ? 'creating…' : `create ${target}`}
               </button>

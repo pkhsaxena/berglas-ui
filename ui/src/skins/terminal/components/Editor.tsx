@@ -319,7 +319,8 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
               <button
                 className={tone === 'prod' ? 'primary prod' : 'primary'}
                 onClick={() => ed.save(isProtected ? base.name : undefined)}
-                disabled={ed.phase === 'saving' || (isProtected && !typedConfirm(typed))}
+                disabled={readOnly || ed.phase === 'saving' || (isProtected && !typedConfirm(typed))}
+                title={readOnly ? 'read-only by config: the core refuses writes to this source' : undefined}
               >
                 {ed.phase === 'saving' ? 'saving…' : tone === 'prod' ? `save to production — ${target}` : `save to ${target}`}
               </button>

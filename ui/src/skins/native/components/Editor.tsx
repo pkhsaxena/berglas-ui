@@ -306,7 +306,7 @@ export function Editor({ base, ed, pinned, titleTabs, tone }: Props) {
             <DiffView diff={ed.diff} />
             {isProtected && <ConfirmName name={base.name} word={CONFIRM_WORD} value={typed} onChange={setTyped} why={tone === 'prod' ? 'This is a protected production secret.' : 'This name is protected by config.'} />}
             <div className="row">
-              <button className={tone === 'prod' ? 'btn prod' : 'btn primary'} onClick={() => ed.save(isProtected ? base.name : undefined)} disabled={ed.phase === 'saving' || (isProtected && !typedConfirm(typed))}>
+              <button className={tone === 'prod' ? 'btn prod' : 'btn primary'} onClick={() => ed.save(isProtected ? base.name : undefined)} disabled={readOnly || ed.phase === 'saving' || (isProtected && !typedConfirm(typed))} title={readOnly ? 'read-only by config: the core refuses writes to this source' : undefined}>
                 {ed.phase === 'saving' ? 'Saving…' : tone === 'prod' ? 'Save to production' : 'Save'}
               </button>
               <button className="btn" onClick={ed.backToEdit} disabled={ed.phase === 'saving'}>
