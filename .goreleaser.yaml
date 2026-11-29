@@ -1,0 +1,45 @@
+# The browser version's binaries for a release that release-please already
+# created (.github/workflows/release.yml): goreleaser builds and uploads them
+# and leaves the release notes alone. The mac app (.dmg) and the docker image
+# are built by their own jobs in the same workflow.
+version: 2
+project_name: berglas-ui
+
+before:
+  hooks:
+    # vite builds into core/webui/dist, which the binary embeds
+    - npm --prefix ui ci --no-audit --no-fund
+    - npm --prefix ui run build
+
+builds:
+  - id: berglas-ui
+    dir: core
+    main: ./cmd/berglas-ui
+    binary: berglas-ui
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    # Windows waits until it has been tried there
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: berglas-ui
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+# release-please writes the notes (CHANGELOG.md)
+changelog:
+  disable: true
+
+release:
+  mode: keep-existing
