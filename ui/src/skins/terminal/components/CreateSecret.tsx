@@ -121,7 +121,7 @@ export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, 
             {c.isProtected && <ConfirmName name={c.ref.name} word={CONFIRM_WORD} value={typed} onChange={setTyped} why="this name is protected by config." />}
             <div className="row">
               <button
-                className="primary"
+                className={toneOfSecret(c.ref.name, source.group) === 'prod' ? 'primary prod' : 'primary'}
                 onClick={() => c.save(c.isProtected ? c.ref.name : undefined)}
                 disabled={c.phase === 'saving' || (c.isProtected && !typedConfirm(typed))}
               >
