@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -318,5 +319,49 @@ func TestConcurrentSettingsChangesAreAllAudited(t *testing.T) {
 	}
 	if on == 0 {
 		t.Fatal("no changes recorded")
+	}
+}
+
+// iamFailStore writes, then fails the step after (as berglas does when it
+// can't copy the old readers onto the new storage generation).
+type iamFailStore struct{ secrets.Store }
+
+func (s iamFailStore) Update(ctx context.Context, in secrets.UpdateInput) (secrets.Secret, error) {
+	sec, err := s.Store.Update(ctx, in)
+	if err != nil {
+		return sec, err
+	}
+	return sec, &secrets.WrittenError{Err: errors.New("failed to update Storage IAM policy for x: 403")}
+}
+
+func TestWrittenUpdateIsASaveWithAWarning(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "audit.log")
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("auditLog: "+logPath+"\nwatch: [{backend: storage, parent: demo-bucket, name: search-api-key}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(testToken, iamFailStore{secrets.NewDemo()}, cfg, nil, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Demo = true
+	h := s.Handler()
+	s.CheckWatched(context.Background()) // the watcher knows the secret before the save
+
+	rec := post(h, "/api/secrets/update", update)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"warning":"the value was saved, but a step after it failed`) {
+		t.Fatalf("written update: %d %s, want 200 with a warning", rec.Code, rec.Body)
+	}
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := string(b); !strings.Contains(line, `"result":"ok","warning":"the value was saved`) || strings.Contains(line, `"result":"error"`) {
+		t.Fatalf("audit: %s", line)
+	}
+	if found := s.CheckWatched(context.Background()); len(found) != 0 {
+		t.Fatalf("your own save was reported as a change: %v", found)
 	}
 }

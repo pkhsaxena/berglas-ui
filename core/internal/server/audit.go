@@ -27,6 +27,7 @@ type auditEntry struct {
 	Request string    `json:"request,omitempty"` // refused: the request the core turned down
 	Result  string    `json:"result"`            // ok | error
 	Error   string    `json:"error,omitempty"`
+	Warning string    `json:"warning,omitempty"` // ok, but a step after the write failed
 }
 
 type auditor struct {

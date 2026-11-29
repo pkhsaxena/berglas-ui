@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,6 +57,17 @@ type Ref struct {
 
 // ErrModified means the secret changed since the caller loaded it.
 var ErrModified = errors.New("secret was modified since it was loaded")
+
+// WrittenError is a write that happened, with a problem after it: the value
+// is saved (the Secret returned with it says which version), so it is not a
+// failure, but the step after it went wrong.
+type WrittenError struct{ Err error }
+
+func (e *WrittenError) Error() string {
+	return "the value was saved, but a step after it failed: " + e.Err.Error()
+}
+
+func (e *WrittenError) Unwrap() error { return e.Err }
 
 // ErrInvalid wraps request validation failures.
 var ErrInvalid = errors.New("invalid request")
@@ -397,9 +409,47 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (Secret, error) {
 		if berglas.IsSecretModifiedErr(err) {
 			return Secret{}, fmt.Errorf("%w: %v", ErrModified, err)
 		}
+		if in.Backend == Storage && strings.Contains(err.Error(), iamAfterWrite) {
+			return s.writtenStorage(ctx, in.Parent, in.Name, err)
+		}
 		return Secret{}, err
 	}
 	return written(in.Backend, sec), nil
+}
+
+// iamAfterWrite starts berglas's error for the step after a storage update
+// has written the new generation: copying the old object's readers onto it.
+// Every error it can return after that write starts this way.
+const iamAfterWrite = "failed to update Storage IAM policy"
+
+// writtenStorage answers a storage update whose value was written but whose
+// IAM copy failed: the new generation, read back, with a *WrittenError.
+func (s *Service) writtenStorage(ctx context.Context, bucket, object string, cause error) (Secret, error) {
+	out := Secret{Backend: Storage, Parent: bucket, Name: object}
+	werr := &WrittenError{Err: fmt.Errorf("%w (the readers of the previous version may need granting again)", cause)}
+	opts, err := s.Auth.ClientOptions(ctx)
+	if err != nil {
+		return out, werr
+	}
+	sc, err := storage.NewClient(ctx, opts...)
+	if err != nil {
+		return out, werr
+	}
+	defer sc.Close()
+	return attrsSecret(ctx, sc, out), werr
+}
+
+// attrsSecret fills in a storage secret's version from its live object; the
+// secret as given if that can't be read.
+func attrsSecret(ctx context.Context, sc *storage.Client, sec Secret) Secret {
+	a, err := sc.Bucket(sec.Parent).Object(sec.Name).Attrs(ctx)
+	if err != nil {
+		return sec
+	}
+	sec.Generation, sec.Metageneration = a.Generation, a.Metageneration
+	sec.KMSKey = a.Metadata[berglas.MetadataKMSKey]
+	sec.UpdatedAt = a.Updated
+	return sec
 }
 
 // Delete removes a secret.

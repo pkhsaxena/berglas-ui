@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,16 @@ func (f *fakeGCS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"kind": "storage#objects", "items": items})
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, list+"/"):
+		name := strings.TrimPrefix(r.URL.Path, list+"/")
+		gens := f.objects[name]
+		if len(gens) == 0 {
+			http.Error(w, `{"error":{"code":404,"message":"not found"}}`, http.StatusNotFound)
+			return
+		}
+		live := slices.Max(gens)
+		json.NewEncoder(w).Encode(map[string]any{"bucket": "bkt", "name": name, "generation": fmt.Sprint(live), "metageneration": "1",
+			"updated": "2026-11-29T10:00:00Z", "metadata": map[string]string{"berglas-secret": "1", "berglas-kms-key": "projects/p/locations/global/keyRings/r/cryptoKeys/k"}})
 	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, list+"/"):
 		var g int64
 		fmt.Sscan(r.URL.Query().Get("generation"), &g)
@@ -92,5 +103,22 @@ func TestDeleteGenerationsReportsFailures(t *testing.T) {
 	f = &fakeGCS{objects: map[string][]int64{"db-old": {9}}}
 	if err := deleteGenerations(ctx, fakeStorage(t, f), "bkt", "db"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing: %v, want ErrNotFound", err)
+	}
+}
+
+func TestWrittenStorageReadsTheNewGeneration(t *testing.T) {
+	f := &fakeGCS{objects: map[string][]int64{"db": {3, 9}}}
+	sec := attrsSecret(context.Background(), fakeStorage(t, f), Secret{Backend: Storage, Parent: "bkt", Name: "db"})
+	if sec.Generation != 9 || sec.Metageneration != 1 || sec.KMSKey == "" || sec.UpdatedAt.IsZero() {
+		t.Fatalf("read back %+v, want generation 9 with its metadata", sec)
+	}
+	// unreadable: the secret as given, still reported as written by the caller
+	sec = attrsSecret(context.Background(), fakeStorage(t, f), Secret{Backend: Storage, Parent: "bkt", Name: "gone"})
+	if sec.Generation != 0 || sec.Name != "gone" {
+		t.Fatalf("missing object: %+v", sec)
+	}
+	var werr error = &WrittenError{Err: errors.New("failed to update Storage IAM policy for db: 403")}
+	if !errors.As(werr, new(*WrittenError)) || !strings.Contains(werr.Error(), "the value was saved") {
+		t.Fatalf("WrittenError: %v", werr)
 	}
 }

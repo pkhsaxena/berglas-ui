@@ -547,15 +547,28 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := timeout(r)
 	defer cancel()
 	sec, err := s.svc.Update(ctx, in)
-	audit := s.record(ctx, auditEntry{Action: "update", Backend: string(in.Backend), Parent: in.Parent, Name: in.Name, Version: versionOf(sec)}, err)
+	entry := auditEntry{Action: "update", Backend: string(in.Backend), Parent: in.Parent, Name: in.Name, Version: versionOf(sec)}
+	// written, with a problem after it: a save, not a failure (a retry would
+	// conflict with it), but one to tell you about
+	var written *secrets.WrittenError
+	if errors.As(err, &written) {
+		entry.Warning, err = written.Error(), nil
+	}
+	audit := s.record(ctx, entry, err)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.markSeen(string(in.Backend), in.Parent, in.Name, versionOf(sec))
-	s.log.Info("secret updated", "backend", in.Backend, "parent", in.Parent, "name", in.Name)
+	if v := versionOf(sec); v != "" {
+		s.markSeen(string(in.Backend), in.Parent, in.Name, v)
+	}
+	s.log.Info("secret updated", "backend", in.Backend, "parent", in.Parent, "name", in.Name, "warning", entry.Warning)
 	sec.Plaintext = nil // whatever the store gave back: only a read answers with the value
-	writeOK(w, map[string]any{"secret": sec}, audit)
+	body := map[string]any{"secret": sec}
+	if entry.Warning != "" {
+		body["warning"] = entry.Warning
+	}
+	writeOK(w, body, audit)
 }
 
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {

@@ -82,6 +82,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
   // also on a refusal: the core logs refused writes too
   const auditError = (data as { auditError?: string }).auditError
   if (auditError && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUDIT_ERROR_EVENT, { detail: auditError }))
+  // a write that happened with a problem after it (a storage update's readers not copied)
+  const warning = (data as { warning?: string }).warning
+  if (res.ok && warning && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUDIT_ERROR_EVENT, { detail: warning }))
   if (!res.ok) {
     // the core ended this browser's session (another browser locked, the sign-in ran out)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
@@ -101,8 +104,9 @@ export function onSignedOut(fn: () => void): () => void {
 }
 
 /**
- * Calls cb when a write succeeded but the core could not add it to the audit
- * log. Returns an unsubscribe function.
+ * Calls cb when a write succeeded but something about it went wrong: the core
+ * could not add it to the audit log, or a step after the write failed.
+ * Returns an unsubscribe function.
  */
 export function onAuditError(cb: (message: string) => void): () => void {
   const h = (e: Event) => cb((e as CustomEvent<string>).detail)
