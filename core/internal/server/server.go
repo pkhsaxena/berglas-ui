@@ -109,6 +109,7 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	s.authMu.Unlock()
 	s.audit.mu.Lock()
 	s.audit.actor = "" // the audit log names the new identity from now on
+	s.audit.failed = time.Time{}
 	s.audit.mu.Unlock()
 	s.log.Info("identity switched", "impersonate", a.Impersonate, "quotaProject", a.QuotaProject)
 	writeJSON(w, http.StatusOK, configResp{Settings: s.cfg.Get().Settings(), Path: s.cfg.Path(), Throwaway: s.ThrowawayConfig, AuditError: auditErr})

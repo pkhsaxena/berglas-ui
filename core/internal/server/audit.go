@@ -30,25 +30,54 @@ type auditEntry struct {
 }
 
 type auditor struct {
-	mu    sync.Mutex
-	actor string // cached account email; "" until known
+	mu     sync.Mutex
+	actor  string    // cached account email; "" until known
+	failed time.Time // when asking Google last came back empty
+	// ask finds the account's email (askActor); tests replace it
+	ask func(context.Context) string
 }
 
-// actorFor returns the acting account's email, asking Google once.
+// actorRetry is how long a failed lookup of the actor is remembered, so
+// every write doesn't wait on the same failing calls.
+const actorRetry = time.Minute
+
+// actorFor returns the acting account's email. When the core impersonates a
+// service account, that account is the actor and needs no lookup (Google's
+// tokeninfo has no email for an impersonated token). Otherwise Google is
+// asked once; a failure is retried after actorRetry.
 func (s *Server) actorFor(ctx context.Context) string {
 	if s.Demo {
 		return "demo"
 	}
+	if sa := s.auth().Impersonate; sa != "" {
+		return sa
+	}
 	s.audit.mu.Lock()
 	defer s.audit.mu.Unlock()
-	if s.audit.actor == "" {
-		if ts, _, err := s.auth().TokenSource(ctx); err == nil {
-			if tok, err := ts.Token(); err == nil {
-				s.audit.actor = tokenEmail(ctx, tok.AccessToken)
-			}
+	if s.audit.actor == "" && time.Since(s.audit.failed) >= actorRetry {
+		ask := s.audit.ask
+		if ask == nil {
+			ask = s.askActor
+		}
+		if s.audit.actor = ask(ctx); s.audit.actor == "" {
+			s.audit.failed = time.Now()
 		}
 	}
 	return s.audit.actor
+}
+
+// askActor asks Google which account the core's credentials belong to; "" if
+// that can't be told.
+func (s *Server) askActor(ctx context.Context) string {
+	ts, _, err := s.auth().TokenSource(ctx)
+	if err != nil {
+		return ""
+	}
+	tok, err := ts.Token()
+	if err != nil {
+		return ""
+	}
+	return tokenEmail(ctx, tok.AccessToken)
 }
 
 // record appends e to the configured audit log, if any. It returns "" or a
