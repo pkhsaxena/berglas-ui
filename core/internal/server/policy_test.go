@@ -86,6 +86,22 @@ func TestProtectedNamesNeedTypedConfirmation(t *testing.T) {
 	}
 }
 
+func TestConfirmTakesAPercentEncodedName(t *testing.T) {
+	h := demoServer(t, "protect: ['*-prod-*']\n")
+	create := `{"backend":"storage","parent":"demo-bucket","name":"café-prod-env","plaintext":"eA==","kmsKey":"projects/p/locations/global/keyRings/r/cryptoKeys/k"}`
+	// the ui sends encodeURIComponent(name): a header can't carry é as UTF-8
+	if rec := post(h, "/api/secrets/create", create, ConfirmHeader, "caf%C3%A9-prod-env"); rec.Code != http.StatusOK {
+		t.Fatalf("encoded name: %d %s, want 200", rec.Code, rec.Body)
+	}
+	upd := `{"backend":"storage","parent":"demo-bucket","name":"café-prod-env","plaintext":"eQ=="}`
+	if rec := post(h, "/api/secrets/update", upd, ConfirmHeader, "cafe%CC%81-prod-env"); rec.Code != http.StatusPreconditionRequired {
+		t.Fatalf("another name that looks the same: %d, want 428", rec.Code)
+	}
+	if rec := post(h, "/api/secrets/update", upd, ConfirmHeader, "caf%ZZ-prod-env"); rec.Code != http.StatusPreconditionRequired {
+		t.Fatalf("bad escape: %d, want 428", rec.Code)
+	}
+}
+
 func TestCreateUsesSourceKMSKey(t *testing.T) {
 	body := `{"backend":"storage","parent":"demo-bucket","name":"new-one","plaintext":"eA=="}`
 	if rec := post(demoServer(t, ""), "/api/secrets/create", body); rec.Code != http.StatusBadRequest {

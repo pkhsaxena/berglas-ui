@@ -58,7 +58,9 @@ const CONFIRM_HEADER = 'X-Berglas-Confirm'
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, confirm?: string): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (confirm) headers[CONFIRM_HEADER] = confirm
+  // headers carry bytes, not UTF-8: a name like café-prod would never match
+  // (and an emoji makes fetch throw), so it goes percent-encoded
+  if (confirm) headers[CONFIRM_HEADER] = encodeURIComponent(confirm)
   let res: Response
   try {
     res = await fetch(path, {

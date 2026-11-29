@@ -20,7 +20,8 @@ export type ExportResult = { path: string } | { downloaded: string } | { cancell
 export async function saveToFile(ref: Ref, confirm?: string): Promise<ExportResult> {
   if (inDesktop()) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (confirm) headers['X-Berglas-Confirm'] = confirm
+    // percent-encoded like every confirm: header values are bytes, not UTF-8
+    if (confirm) headers['X-Berglas-Confirm'] = encodeURIComponent(confirm)
     const res = await fetch('/api/desktop/save', { method: 'POST', headers, body: JSON.stringify(ref) })
     const data = (await res.json().catch(() => ({}))) as { path?: string; cancelled?: boolean; auditError?: string; error?: { code: string; message: string } }
     if (!res.ok) throw new ApiError(res.status, data.error?.code ?? 'error', data.error?.message ?? `save failed (${res.status})`)

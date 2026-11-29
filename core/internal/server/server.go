@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -345,6 +346,18 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 // them type "confirm" to save, also to a file, and the name itself to delete).
 const ConfirmHeader = "X-Berglas-Confirm"
 
+// confirmed reports whether the request confirms writing name. Header values
+// are bytes, not UTF-8, so the ui percent-encodes the name (as
+// encodeURIComponent does); a plain ASCII name sent as is still matches.
+func confirmed(r *http.Request, name string) bool {
+	v := r.Header.Get(ConfirmHeader)
+	if v == name {
+		return true
+	}
+	dec, err := url.PathUnescape(v)
+	return err == nil && dec == name
+}
+
 // guard refuses writes the config forbids. The ui hides or gates those
 // actions too, but the core is the one that enforces them. name is "" for
 // writes that are not about one secret (bootstrap).
@@ -359,8 +372,8 @@ func (s *Server) guard(w http.ResponseWriter, r *http.Request, backend secrets.B
 		s.refuse(w, r, http.StatusForbidden, "read_only", "read-only by config — writes to this source are turned off", backend, parent, name)
 		return false
 	}
-	if name != "" && c.ProtectedFor(string(backend), parent, name) && r.Header.Get(ConfirmHeader) != name {
-		s.refuse(w, r, http.StatusPreconditionRequired, "confirm_required", name+" is protected by config — confirm the write (send its name in "+ConfirmHeader+")", backend, parent, name)
+	if name != "" && c.ProtectedFor(string(backend), parent, name) && !confirmed(r, name) {
+		s.refuse(w, r, http.StatusPreconditionRequired, "confirm_required", name+" is protected by config — confirm the write (send its name, percent-encoded, in "+ConfirmHeader+")", backend, parent, name)
 		return false
 	}
 	return true
