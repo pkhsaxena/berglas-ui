@@ -13,6 +13,8 @@ export function useLeaveGuard() {
   const [dirty, setDirtyState] = useState<string | null>(null)
   const dirtyRef = useRef<string | null>(null)
   const [pending, setPending] = useState<{ run: () => void } | null>(null)
+  // set while a discarded action runs, so the guards inside it let it through
+  const passing = useRef(false)
 
   const setDirty = useCallback((what: string | null) => {
     dirtyRef.current = what
@@ -21,16 +23,25 @@ export function useLeaveGuard() {
 
   /** Runs `fn` now, or after the person agrees to discard what is unsaved. */
   const guard = useCallback((fn: () => void) => {
-    if (!dirtyRef.current) return fn()
+    if (!dirtyRef.current || passing.current) return fn()
     setPending({ run: fn })
   }, [])
 
-  /** Drops the unsaved work and carries on with what was asked. */
+  /**
+   * Carries on with what was asked, dropping the unsaved work. What is unsaved
+   * is only forgotten once the editor holding it closes (it reports null as it
+   * goes): if the action fails and the editor stays open, the guard still
+   * protects it.
+   */
   const discard = () => {
     const p = pending
     setPending(null)
-    setDirty(null)
-    p?.run()
+    passing.current = true
+    try {
+      p?.run()
+    } finally {
+      passing.current = false
+    }
   }
 
   /** Stays with the unsaved work; what was asked does not happen. */
