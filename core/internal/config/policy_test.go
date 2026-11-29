@@ -20,7 +20,8 @@ func TestPolicy(t *testing.T) {
 	if !c2.ReadOnlyFor("storage", "anything") {
 		t.Fatal("global readOnly should cover every source")
 	}
-	for name, want := range map[string]bool{"svc-prod-env": true, "svc-dev-env": false, "root-token": true} {
+	// a name with / is matched by its last part too: * doesn't cross /
+	for name, want := range map[string]bool{"svc-prod-env": true, "svc-dev-env": false, "root-token": true, "team/api-prod-env": true, "a/b/root-x": true, "prod/svc-dev-env": false} {
 		if got := c.ProtectedFor("storage", "b1", name); got != want {
 			t.Errorf("ProtectedFor(b1, %s) = %v, want %v", name, got, want)
 		}

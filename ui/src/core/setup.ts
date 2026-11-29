@@ -179,11 +179,11 @@ export function suggestProtect(groups: string[], envsSeen: string[]): string[] {
   return out
 }
 
-/** How many of these names a protect pattern covers; null when the pattern is not valid. */
+/** How many of these names a protect pattern covers (as protectedFor matches); null when the pattern is not valid. */
 export function protectCount(pattern: string, names: string[]): number | null {
   try {
     const re = globToRegExp(pattern)
-    return names.filter((n) => re.test(n)).length
+    return names.filter((n) => re.test(n) || re.test(n.slice(n.lastIndexOf('/') + 1))).length
   } catch {
     return null
   }

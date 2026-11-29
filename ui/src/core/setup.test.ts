@@ -69,7 +69,8 @@ describe('protect suggestions', () => {
     expect(suggestProtect(['{service}-{env}'], [])).toEqual(['*-prod', '*-prod-*', '*production*'])
   })
   it('counts what a pattern covers and spots bad ones', () => {
-    expect(protectCount('*-prod-*', ['a-prod-env', 'a-dev-env', 'x/a-prod-env'])).toBe(1)
+    // x/a-prod-env too: like the core, the last part after a / is matched
+    expect(protectCount('*-prod-*', ['a-prod-env', 'a-dev-env', 'x/a-prod-env'])).toBe(2)
     expect(protectError('*-prod-*')).toBe('')
     expect(protectError('[abc')).toMatch(/unclosed/)
     expect(protectError(' ')).toBe('enter a pattern')

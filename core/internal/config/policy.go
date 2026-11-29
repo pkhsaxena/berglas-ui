@@ -128,14 +128,21 @@ func (c Config) ReadOnlyFor(backend, parent string) bool {
 }
 
 // ProtectedFor reports whether name matches a global or per-source protect
-// pattern, so writing or deleting it needs a typed confirmation.
+// pattern, so writing or deleting it needs a typed confirmation. A pattern
+// is matched against the whole name and against its last part after a /:
+// path.Match's * doesn't cross /, so *-prod-* would otherwise miss
+// team/api-prod-env.
 func (c Config) ProtectedFor(backend, parent, name string) bool {
 	pats := c.Protect
 	if s := c.Source(backend, parent); s != nil {
 		pats = append(append([]string(nil), pats...), s.Protect...)
 	}
+	base := path.Base(name)
 	for _, p := range pats {
 		if ok, _ := path.Match(p, name); ok {
+			return true
+		}
+		if ok, _ := path.Match(p, base); ok {
 			return true
 		}
 	}

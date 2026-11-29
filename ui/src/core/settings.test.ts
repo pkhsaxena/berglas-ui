@@ -42,6 +42,10 @@ test('policy helpers', () => {
   expect(protectedFor(s, { backend: 'storage', parent: 'b1', name: 'root-1' })).toBe(true)
   expect(protectedFor(s, { backend: 'storage', parent: 'b2', name: 'root-1' })).toBe(false)
   expect(protectedFor(s, { backend: 'sm', parent: 'x', name: 'a-prod-b' })).toBe(true)
+  // like the core: a name with / is matched by its last part too
+  expect(protectedFor(s, { backend: 'storage', parent: 'b2', name: 'team/a-prod-b' })).toBe(true)
+  expect(protectedFor(s, { backend: 'storage', parent: 'b1', name: 'x/y/root-1' })).toBe(true)
+  expect(protectedFor(s, { backend: 'storage', parent: 'b2', name: 'prod/a-dev-b' })).toBe(false)
   expect(readOnlyFor(s, { backend: 'sm', parent: 'p1' })).toBe(true)
   expect(readOnlyFor(s, { backend: 'storage', parent: 'b1' })).toBe(false)
   expect(readOnlyFor({ ...s, readOnly: true }, { backend: 'storage', parent: 'b1' })).toBe(true)

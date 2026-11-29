@@ -23,7 +23,7 @@ comparing one service's keys across its environments. Also: a
   HMAC per key, under a key made fresh each run, so no value reaches the ui. Reveal is a click,
   hides itself after a minute, and copies clear from the clipboard.
 - **typed confirmation:** writes and deletes to protected names (`protect:` globs, e.g.
-  `*-prod-*`) need a typed confirmation (the word `confirm` to save, also to a file, and to delete; every delete asks for it); the core refuses them otherwise (`428`). Prod secrets sit
+  `*-prod-*`, matched against the whole name and against its last part after a `/`) need a typed confirmation (the word `confirm` to save, also to a file, and to delete; every delete asks for it); the core refuses them otherwise (`428`). Prod secrets sit
   under a red banner.
 - **review before save:** every edit, create and restore shows the diff, with warnings for
   duplicate keys and empty values, and writes nothing until you save. If someone saved in
