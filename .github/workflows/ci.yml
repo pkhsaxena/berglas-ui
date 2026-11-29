@@ -1,0 +1,121 @@
+# Checks for pull requests and main. A draft pull request runs nothing: its
+# jobs are skipped until it is marked ready for review, and from then on
+# every push runs them.
+name: CI
+
+on:
+  pull_request:
+    # ready_for_review: the draft → ready switch starts the first run
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a new push to the same pull request (or branch) cancels the run before it
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    name: ui (lint, test, build)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      # tsc -b type-checks; vite writes into core/webui/dist
+      - run: npm run build
+
+  core:
+    name: core (gofmt, vet, test)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: gofmt
+        run: |
+          bad=$(gofmt -l .)
+          if [ -n "$bad" ]; then echo "::error::not gofmt-ed:"; echo "$bad"; exit 1; fi
+      # the mac app's command needs macOS (cgo, Touch ID, the pasteboard); the desktop job covers it
+      - name: go vet
+        run: go list ./... | grep -v /cmd/berglas-ui-desktop | xargs go vet
+      - name: go test
+        run: go list ./... | grep -v /cmd/berglas-ui-desktop | xargs go test -race
+
+  desktop:
+    name: mac app (vet, test, build)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      # the app injects these into the page; one that doesn't parse never runs
+      - name: self-test scripts parse
+        run: for f in cmd/berglas-ui-desktop/selftest*.js; do node --check "$f"; done
+      - run: go vet ./cmd/berglas-ui-desktop/...
+      - run: go test -race ./cmd/berglas-ui-desktop/...
+      # the same build as scripts/build-mac.sh, without the ui (the embed is empty) or the .app bundle
+      - name: go build
+        env:
+          CGO_ENABLED: "1"
+          CGO_LDFLAGS: -framework UniformTypeIdentifiers
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: go build -trimpath -tags desktop,production -o "$RUNNER_TEMP/berglas-ui" ./cmd/berglas-ui-desktop
+
+  docker:
+    name: docker image (build)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # built, never pushed
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
