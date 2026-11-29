@@ -1,0 +1,13 @@
+# golangci-lint v2. Runs on pull requests through reviewdog
+# (.github/workflows/lint-review.yml), which comments on the changed lines.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  settings:
+    errcheck:
+      # deleting a temp file or folder on the way out: nothing to do if it fails
+      exclude-functions:
+        - os.Remove
+        - os.RemoveAll
