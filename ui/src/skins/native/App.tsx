@@ -728,9 +728,16 @@ export default function App() {
           onAdd={() => {
             const t = linkAsk
             setLinkAsk(null)
-            const err = app.addSource({ backend: t.backend, parent: t.parent })
+            const src = { backend: t.backend, parent: t.parent }
+            const err = app.checkSource(src)
             if (err) setErrorLine(`Couldn't add ${t.parent} — ${err}`)
-            else select(t.name)
+            else
+              leave.guard(() => {
+                app.addSource(src)
+                setCreating(false)
+                setView('secret')
+                select(t.name)
+              })
           }}
         />
       )}
