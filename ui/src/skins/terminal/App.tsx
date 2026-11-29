@@ -593,7 +593,7 @@ export default function App() {
                         onSort={setMatrixSort}
                         onDrift={openDrift}
                         driftOpen={shownView === 'drift'}
-                        onToggleDrift={drift.services.length > 0 ? () => setView(shownView === 'drift' ? 'secret' : 'drift') : undefined}
+                        onToggleDrift={drift.services.length > 0 ? () => leave.guard(() => setView(shownView === 'drift' ? 'secret' : 'drift')) : undefined}
                       />
                     )}
                     <OverviewPane source={active} list={list} onSelect={select} />
