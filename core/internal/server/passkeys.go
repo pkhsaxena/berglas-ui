@@ -302,7 +302,12 @@ func (p *Passkeys) saveLocked(list []storedPasskey) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(p.path)
+	// a file linked from elsewhere is written where the link points, so it stays a link
+	target := p.path
+	if t, err := filepath.EvalSymlinks(p.path); err == nil {
+		target = t
+	}
+	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -323,7 +328,7 @@ func (p *Passkeys) saveLocked(list []storedPasskey) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p.path); err != nil {
+	if err := os.Rename(tmp, target); err != nil {
 		return err
 	}
 	p.data = data

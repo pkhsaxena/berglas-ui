@@ -318,3 +318,33 @@ func TestConfigWritableByOthersIsRefused(t *testing.T) {
 		t.Fatal("the fixed file's readOnly: false wasn't taken")
 	}
 }
+
+// A config linked from a dotfiles repo stays a link: saving writes the file
+// the link points to.
+func TestSavingKeepsASymlinkedConfig(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "dotfiles", "berglas-ui.yaml")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("theme: Nord\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetSkin("mac"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config.yaml is no longer a link (%v)", err)
+	}
+	if b, _ := os.ReadFile(real); !strings.Contains(string(b), "skin: mac") || !strings.Contains(string(b), "theme: Nord") {
+		t.Fatalf("the linked file wasn't updated:\n%s", b)
+	}
+}

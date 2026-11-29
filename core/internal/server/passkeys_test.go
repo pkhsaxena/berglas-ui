@@ -634,3 +634,33 @@ func TestPasskeyChangesAreAudited(t *testing.T) {
 		}
 	}
 }
+
+// passkeys.json linked from elsewhere stays a link when a passkey is saved.
+func TestSavingKeepsASymlinkedPasskeyFile(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "elsewhere.json")
+	link := filepath.Join(dir, "passkeys.json")
+	p, err := LoadPasskeys(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.add("first", webauthn.Credential{ID: []byte{1}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	q, err := LoadPasskeys(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.add("second", webauthn.Credential{ID: []byte{2}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("passkeys.json is no longer a link (%v)", err)
+	}
+	if p.Count() != 2 {
+		t.Fatalf("the linked file has %d passkeys, want 2", p.Count())
+	}
+}

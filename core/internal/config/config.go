@@ -729,10 +729,16 @@ func (f *File) write() error {
 		return err
 	}
 	b := buf.Bytes()
-	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
+	// a config linked from elsewhere (a dotfiles repo) is written where the
+	// link points, so it stays a link
+	target := f.path
+	if p, err := filepath.EvalSymlinks(f.path); err == nil {
+		target = p
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(f.path), ".config-*.yaml")
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".config-*.yaml")
 	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
@@ -748,7 +754,7 @@ func (f *File) write() error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), f.path); err != nil {
+	if err := os.Rename(tmp.Name(), target); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
 	if fi, err := os.Stat(f.path); err == nil {
