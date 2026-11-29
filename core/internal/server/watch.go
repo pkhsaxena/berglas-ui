@@ -17,7 +17,8 @@ import (
 // (opening the secret), and handed to notify, which the mac app turns into
 // a system notification. Writes made through this core are marked seen, so
 // your own saves never notify you. Only versions and times are read, never
-// values.
+// values: not even the encrypted copy Versions would download to speed up a
+// reveal.
 
 // Change is a watched secret that moved on since it was last seen.
 type Change struct {
@@ -81,7 +82,7 @@ func (s *Server) CheckWatched(ctx context.Context) []Change {
 		w.mu.Lock()
 		stamp := w.stamps[key]
 		w.mu.Unlock()
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(secrets.WithoutPrefetch(ctx), 30*time.Second)
 		versions, err := s.svc.Versions(ctx, secrets.Ref{Backend: secrets.Backend(r.Backend), Parent: r.Parent, Name: r.Name})
 		cancel()
 		latest := ""

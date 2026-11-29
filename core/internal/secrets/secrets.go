@@ -190,6 +190,15 @@ func (s *Service) List(ctx context.Context, backend Backend, parent, prefix stri
 	return s.list(ctx, backend, parent, prefix, false)
 }
 
+type noPrefetchKey struct{}
+
+// WithoutPrefetch marks ctx so Versions only lists: it doesn't start the
+// download of the newest version that speeds up a reveal. For callers that
+// never read the value, such as the watcher.
+func WithoutPrefetch(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noPrefetchKey{}, true)
+}
+
 // Versions returns every stored version of one secret, newest first. For
 // Storage, older generations only exist when object versioning is on.
 func (s *Service) Versions(ctx context.Context, r Ref) ([]Secret, error) {
@@ -218,7 +227,7 @@ func (s *Service) Versions(ctx context.Context, r Ref) ([]Secret, error) {
 	})
 	// someone looking at a secret's versions is likely to reveal the newest:
 	// start downloading it (still encrypted) so reveal only waits for kms
-	if r.Backend == Storage && len(out) > 0 && !s.NoFastRead {
+	if r.Backend == Storage && len(out) > 0 && !s.NoFastRead && ctx.Value(noPrefetchKey{}) == nil {
 		if f, err := s.fastFor(ctx); err == nil {
 			f.Prefetch(r.Parent, r.Name, out[0].Generation)
 		}
