@@ -69,17 +69,42 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
     setRevealed(null)
   }, [])
 
+  /** numbers each version-list load: only the latest one writes (an earlier one can answer last) */
+  const versionsSeq = useRef(0)
   const loadVersions = useCallback(async () => {
+    const mine = ++versionsSeq.current
     try {
       const list = await api.versions(base)
+      if (mine !== versionsSeq.current) return
       metaCache.set(versionsKey(base), list)
       setVersions(list)
       setVersionsFresh(true)
       setVersionsError('')
     } catch (e) {
-      setVersionsError(errText(e))
+      if (mine === versionsSeq.current) setVersionsError(errText(e))
     }
   }, [base])
+
+  /**
+   * A save made here: its version is the newest at once, so editing again
+   * right away starts from it (not the one before, which would conflict
+   * with your own save). Then the list loads again; a load begun before the
+   * save is dropped, as it may not have the new version.
+   */
+  const saved = useCallback(
+    (s: Secret) => {
+      // metadata only: a save's answer can carry the value back
+      const { plaintext: _value, ...meta } = s
+      setVersions((cur) => {
+        const next = [meta, ...(cur ?? []).filter((v) => versionOf(v) !== versionOf(meta))]
+        metaCache.set(versionsKey(base), next)
+        return next
+      })
+      setVersionsFresh(true)
+      void loadVersions()
+    },
+    [base, loadVersions],
+  )
 
   useEffect(() => {
     void loadVersions()
@@ -154,6 +179,7 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
     versions,
     versionsError,
     reloadVersions: loadVersions,
+    saved,
     latest,
     latestId,
     shown,

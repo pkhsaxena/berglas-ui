@@ -50,9 +50,9 @@ export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDir
   const { shown, revealed, hide } = s
   const ed = useEditor(
     base,
-    () => {
+    (saved) => {
       s.selectVersion('')
-      void s.reloadVersions()
+      s.saved(saved)
       onToast('Saved')
     },
     s.latestId,

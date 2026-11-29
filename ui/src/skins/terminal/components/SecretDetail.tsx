@@ -49,9 +49,9 @@ type Props = {
 export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDirty, pinned, onPin, showVersions, titleTabs, wideTabs, wideAlt, dropped, onDroppedUsed, marks }: Props) {
   const s = useSecret(base, onToast)
   const { shown, revealed, hide } = s
-  const ed = useEditor(base, () => {
+  const ed = useEditor(base, (saved) => {
     s.selectVersion('')
-    void s.reloadVersions()
+    s.saved(saved)
     onToast('saved')
   }, s.latestId)
   const editing = ed.phase !== 'idle'
