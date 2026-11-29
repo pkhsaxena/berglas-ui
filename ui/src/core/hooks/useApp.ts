@@ -271,12 +271,13 @@ export function useApp() {
    * Saves the skin and reloads, so only the new skin's styles are loaded.
    * Each skin keeps its own theme names, so the theme may fall back.
    */
-  const setSkin = (name: string) => {
+  const setSkin = (name: string, beforeReload?: () => void) => {
     setConfigError('')
     api
       .setConfig({ skin: name })
       .then(() => {
         setSkinState(name)
+        beforeReload?.()
         window.location.reload()
       })
       .catch((e) => setConfigError(`couldn't switch skin — ${errText(e)}`))

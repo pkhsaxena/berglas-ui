@@ -76,6 +76,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   // unsaved edits: every way of moving elsewhere asks before dropping them
   const leave = useLeaveGuard()
+  // a skin switch saves and reloads: ask first, and don't let the browser ask again
+  const setSkin = (name: string) => leave.guard(() => app.setSkin(name, leave.release))
   // ?: the keyboard shortcut list
   const shortcuts = useShortcuts()
   const [errorLine, setErrorLine] = useState('')
@@ -168,7 +170,7 @@ export default function App() {
     zoom: app.zoom,
     recentCollapsed: app.recentCollapsed,
     sidebarCollapsed: app.sidebarCollapsed,
-    setSkin: app.setSkin,
+    setSkin,
     setTheme: app.setTheme,
     setZoom: app.setZoom,
     setTimeZone: app.setTimeZone,
@@ -317,7 +319,7 @@ export default function App() {
         timeZone: app.settings.timeZone,
         setTheme: app.setTheme,
         skins: SKINS,
-        setSkin: app.setSkin,
+        setSkin,
         setTimeZone: app.setTimeZone,
         identities: ids.options.length > 1 ? ids.options.filter((o) => o.key !== ids.current) : [],
         setIdentity: (o) => leave.guard(() => void app.setIdentity(o.serviceAccount, o.quotaProject)),
@@ -461,7 +463,7 @@ export default function App() {
         {SKINS.length > 1 && (
           <label>
             Skin
-            <Select ariaLabel="skin" value={skinFor(app.skin).name} options={SKINS.map((s) => ({ value: s.name, label: s.label }))} onChange={app.setSkin} />
+            <Select ariaLabel="skin" value={skinFor(app.skin).name} options={SKINS.map((s) => ({ value: s.name, label: s.label }))} onChange={setSkin} />
           </label>
         )}
         {(session.kind === 'ready' || session.kind === 'no-credentials') && (

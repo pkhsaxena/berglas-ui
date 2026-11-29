@@ -44,6 +44,9 @@ export function useLeaveGuard() {
     }
   }
 
+  /** Lets a reload go without the browser asking again: the person already chose to discard. */
+  const release = useCallback(() => setDirty(null), [setDirty])
+
   /** Stays with the unsaved work; what was asked does not happen. */
   const keep = () => setPending(null)
   useOverlay('leave', 'question', pending !== null, { close: keep })
@@ -51,6 +54,7 @@ export function useLeaveGuard() {
   useEffect(() => {
     if (!dirty) return
     const onUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return // released just before a reload
       e.preventDefault()
       e.returnValue = ''
     }
@@ -58,7 +62,7 @@ export function useLeaveGuard() {
     return () => window.removeEventListener('beforeunload', onUnload)
   }, [dirty])
 
-  return { dirty, setDirty, guard, asking: pending !== null, discard, keep }
+  return { dirty, setDirty, guard, asking: pending !== null, discard, keep, release }
 }
 
 export type LeaveGuard = ReturnType<typeof useLeaveGuard>
