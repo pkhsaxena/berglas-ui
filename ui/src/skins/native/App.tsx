@@ -8,7 +8,7 @@ import { useSettingsScreen } from '../../core/hooks/useSettingsScreen'
 import { useSetup } from '../../core/hooks/useSetup'
 import { useLeaveGuard } from '../../core/hooks/useLeaveGuard'
 import { useShortcuts } from '../../core/hooks/useShortcuts'
-import { claim, useOverlay } from '../../core/overlays'
+import { claim, overlayOpen, useOverlay } from '../../core/overlays'
 import { choiceOptions } from '../../core/settingsModel'
 import { useLock } from '../../core/hooks/useLock'
 import { useWatch } from '../../core/hooks/useWatch'
@@ -95,6 +95,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return
+      // not from behind a dialog, nor while locked
+      if (overlayOpen()) return
       if (e.key === '/' && filterRef.current) {
         e.preventDefault()
         if (sidebarRef.current.collapsed) {

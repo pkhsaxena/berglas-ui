@@ -37,6 +37,13 @@ export function claim(id: string): boolean {
   return true
 }
 
+/**
+ * True while any overlay is up (a dialog, a question, the lock screen): the
+ * app's own shortcuts (/ to filter, ⌘B for the side bar) wait, so they don't
+ * reach behind a dialog or act while locked.
+ */
+export const overlayOpen = () => stack.length > 0
+
 /** The open overlays' ids, oldest first (for tests). */
 export function openOverlays(): string[] {
   return stack.map((e) => e.id)

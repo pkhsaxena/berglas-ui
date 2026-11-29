@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { onCommand } from '../commands'
+import { overlayOpen } from '../overlays'
 
 /**
  * The side bar (sources and the secret list) hidden or shown: the skins'
@@ -10,12 +11,21 @@ import { onCommand } from '../commands'
 export function useSidebar(collapsed: boolean, setCollapsed: (v: boolean) => void) {
   const toggle = () => setCollapsed(!collapsed)
 
-  useEffect(() => onCommand('sidebar', () => setCollapsed(!collapsed)), [collapsed, setCollapsed])
+  // not while locked (the mac app's menu still works then), and the key not
+  // from behind a dialog
+  useEffect(
+    () =>
+      onCommand('sidebar', () => {
+        if (document.documentElement.dataset.locked === undefined) setCollapsed(!collapsed)
+      }),
+    [collapsed, setCollapsed],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'b' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
       e.preventDefault()
+      if (overlayOpen()) return
       setCollapsed(!collapsed)
     }
     window.addEventListener('keydown', onKey)
