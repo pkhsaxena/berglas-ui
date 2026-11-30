@@ -89,24 +89,17 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
    gcloud auth application-default login
    ```
 
-2. **Build and open it.** There are no published builds yet; you need Go and Node.
+2. **Install it.** One command, on macOS or Linux:
 
    ```bash
-   scripts/install-mac.sh        # the mac app: builds it for this Mac and puts it in /Applications
+   curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh
    ```
 
-   No checkout? The same script fetches the source itself:
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install-mac.sh | zsh
-   ```
-
-   or, in a browser on any platform:
-
-   ```bash
-   npm --prefix ui install && npm --prefix ui run build
-   cd core && go run ./cmd/berglas-ui -open
-   ```
+   It asks what to install: the mac app, the mac app built from source, the command line
+   version (which opens in your browser), or the Docker image. Then it shows a summary and
+   waits for your yes. Every download is checked against the release's checksums, and nothing
+   runs with `sudo`. To answer ahead, add options after `sh -s --`, for example
+   `| sh -s -- --docker`; `--help` lists them.
 
 3. **Add your sources.** On first run a setup guide asks for your buckets and projects, checks
    each one is reachable, and suggests how their names group and which ones to protect.
@@ -117,7 +110,8 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
 Google Cloud:
 
 ```bash
-cd core && go run ./cmd/berglas-ui -demo -open
+berglas-ui -demo -open          # the command line version
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh -s -- --docker --demo
 ```
 
 **Rather keep it running in the background?** Run the browser version in Docker, bookmark it,
@@ -125,9 +119,10 @@ and sign in with a passkey (Touch ID, Windows Hello or your phone). Locking sign
 out until the passkey unlocks it again:
 
 ```bash
-docker compose -f docker/compose.yaml up -d
-docker compose -f docker/compose.yaml logs berglas-ui   # a one-time link to register your passkey
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh -s -- --docker
 ```
+
+It prints a one-time link to register your passkey (`docker logs berglas-ui` shows it again).
 
 <img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="100%">
 

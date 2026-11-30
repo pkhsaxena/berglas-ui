@@ -344,7 +344,8 @@ On Windows and Linux, use Ctrl instead of ⌘.
 - **The browser asks you to sign in**: click **Sign in with passkey**. A sign-in lasts 12 hours,
   and restarting berglas-ui signs everyone out.
 - **No passkey is registered yet**: open the setup link berglas-ui printed when it started (in
-  Docker: `docker compose -f docker/compose.yaml logs berglas-ui`).
+  Docker: `docker logs berglas-ui`, or `docker compose -f docker/compose.yaml logs berglas-ui`
+  if you started it with compose).
 - **Lost every passkey**: delete `passkeys.json` next to your config file and restart berglas-ui.
   It prints a new setup link.
 - **"Passkeys don't work at this address"**: open `http://berglas-ui.localhost:<port>`, not an
