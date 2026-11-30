@@ -73,10 +73,11 @@ export function useSecret(base: Ref, onNote: (msg: string) => void = () => {}) {
   const versionsSeq = useRef(0)
   const loadVersions = useCallback(async () => {
     const mine = ++versionsSeq.current
+    const from = metaCache.epoch()
     try {
       const list = await api.versions(base)
       if (mine !== versionsSeq.current) return
-      metaCache.set(versionsKey(base), list)
+      metaCache.set(versionsKey(base), list, from)
       setVersions(list)
       setVersionsFresh(true)
       setVersionsError('')

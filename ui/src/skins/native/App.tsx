@@ -201,7 +201,7 @@ export default function App() {
     setSelected(null)
     setCreating(false)
   }, [app.identityRev])
-  const list = useSecretList(active, session.kind === 'ready', listRev + app.identityRev)
+  const list = useSecretList(active, session.kind === 'ready', listRev, app.identityRev)
   const { pinned, pin, unpin, setPinnedValue, clearPinnedValue } = usePinned()
   const copyText = async (text: string) => {
     try {

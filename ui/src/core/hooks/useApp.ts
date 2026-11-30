@@ -228,11 +228,13 @@ export function useApp() {
     setSwitching(true)
     try {
       const c = await api.setIdentity(serviceAccount, quotaProject)
+      // the core acts as the new identity from here: drop what the old one
+      // listed now, not after the status check (which can fail)
       metaCache.clear()
       setBase((b) => ({ ...b, credentials: c.credentials }))
+      setIdentityRev((n) => n + 1)
       const status = await api.status()
       setSession(status.credentials ? { kind: 'ready', status } : { kind: 'no-credentials', status })
-      setIdentityRev((n) => n + 1)
     } catch (e) {
       setConfigError(`couldn't switch identity — ${errText(e)}`)
     } finally {

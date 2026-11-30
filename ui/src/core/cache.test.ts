@@ -92,3 +92,14 @@ test('a short ttl expires and is swept on its own schedule', () => {
   vi.advanceTimersByTime(11_000) // well under the usual one-minute sweep
   expect(metaCache.size()).toBe(0)
 })
+
+test('a load begun before a clear (an identity switch) does not write back', () => {
+  const k = listKey({ backend: 'storage', parent: 'b1' })
+  const from = metaCache.epoch() // the old identity's load starts
+  metaCache.clear() // the identity switches while it is in flight
+  metaCache.set(k, [s('old-identity-name')], from)
+  expect(metaCache.get(k)).toBeUndefined()
+  // a load begun after the clear writes as usual
+  metaCache.set(k, [s('a')], metaCache.epoch())
+  expect(metaCache.get(k)).toHaveLength(1)
+})

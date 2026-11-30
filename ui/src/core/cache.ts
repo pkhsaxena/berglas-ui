@@ -60,7 +60,12 @@ export function configureCache(ttlSeconds: number, entries: number) {
 export const listKey = (s: Source) => `list ${sourceId(s)}`
 export const versionsKey = (r: Pick<Ref, 'backend' | 'parent' | 'name'>) => `versions ${r.backend} ${r.parent} ${r.name}`
 
+/** bumped by clear(): a load begun before it must not write its (old identity's) list back */
+let epoch = 0
+
 export const metaCache = {
+  /** the current epoch: take it when a load starts and hand it to set() */
+  epoch: () => epoch,
   get(key: string): Secret[] | undefined {
     if (off()) return undefined
     const e = store.get(key)
@@ -73,8 +78,8 @@ export const metaCache = {
     store.set(key, e)
     return e.list
   },
-  set(key: string, list: Secret[]) {
-    if (off()) return
+  set(key: string, list: Secret[], from = epoch) {
+    if (off() || from !== epoch) return
     store.delete(key)
     store.set(key, { list, at: Date.now() })
     trim()
@@ -82,6 +87,7 @@ export const metaCache = {
   },
   delete: (key: string) => void store.delete(key),
   clear() {
+    epoch++
     store.clear()
     sweep()
   },
