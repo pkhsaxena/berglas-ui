@@ -82,11 +82,17 @@ function written(key: string, value: string): string {
   if (!value.includes('\n')) return value
   const q = value[0]
   const quoted = (q === '"' || q === "'") && closeAt(value, 1, q) === value.trimEnd().length - 1
-  const v = quoted ? value : !value.includes('"') ? `"${value}"` : !value.includes("'") ? `'${value}'` : null
-  if (v === null) throw new Error(`the value of ${key} has line breaks and both kinds of quote; put quotes around it yourself`)
-  const back = parseEnv(`${key}=${v}`)
-  if (back.length !== 1 || back[0].kind !== 'pair' || back[0].value !== v) throw new Error(`the value of ${key} can't span lines: a line in it looks like another KEY=value`)
-  return v
+  // double quotes first, then single: one may read back where the other can't
+  // (a value ending in \ escapes a closing ")
+  const tries = quoted ? [value] : [...(value.includes('"') ? [] : [`"${value}"`]), ...(value.includes("'") ? [] : [`'${value}'`])]
+  if (!tries.length) throw new Error(`the value of ${key} has line breaks and both kinds of quote; put quotes around it yourself`)
+  for (const v of tries) {
+    const back = parseEnv(`${key}=${v}`)
+    if (back.length === 1 && back[0].kind === 'pair' && back[0].value === v) return v
+  }
+  if (/^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*=/m.test(value.slice(value.indexOf('\n') + 1)))
+    throw new Error(`the value of ${key} can't span lines: a line in it looks like another KEY=value`)
+  throw new Error(`the value of ${key} can't be written across lines so it reads back the same; put quotes around it yourself`)
 }
 
 // a value written into a line that ends in \r keeps \r\n inside it too

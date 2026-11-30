@@ -129,3 +129,11 @@ test('pasted KEY=value lines become keys; other text pastes as text', () => {
   // a quoted PEM value pasted with its key stays one key
   expect(pastedPairs(`KEY="${pem}"\nX=1`, true)).toEqual([{ key: 'KEY', value: `"${pem}"` }, { key: 'X', value: '1' }])
 })
+
+test('a multi-line value ending in \\ goes in single quotes', () => {
+  // in double quotes the \ would escape the closing quote
+  expect(setKey('', 'K', 'a\nb\\')).toBe("K='a\nb\\'\n")
+  expect(parseEnv(setKey('', 'K', 'a\nb\\'))[0]).toMatchObject({ kind: 'pair', key: 'K', value: "'a\nb\\'" })
+  // a line that looks like another key is still refused, with that reason
+  expect(() => setKey('', 'K', 'a\nB=2')).toThrow(/looks like another KEY=value/)
+})
