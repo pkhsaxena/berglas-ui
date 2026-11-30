@@ -77,7 +77,8 @@ three steps:
 2. **Safety**: choose which secret names are **protected** (for example `*-prod-*`). The guide
    suggests patterns based on your names and shows how many secrets each would cover. You can
    also choose to lock the app when you're away, and keep an audit log.
-3. **Review**: check everything, then **Save**.
+3. **Review**: check everything, then **Save**. If you already had safety settings, the review
+   lists each one you're changing (old → new) and marks the ones that would protect less.
 
 You can skip the guide and add sources one at a time instead. To bring it back later, use
 **Set up sources…** in the command palette (⌘K), **Add several at once…** in the sources pane, or
@@ -125,7 +126,7 @@ Click a secret to see its details: when it last changed, its version, its key, a
 Its value stays hidden until you ask for it.
 
 - **Reveal** shows the value. It hides again by itself after a minute (you can change this), or
-  when you press **Esc** or **Hide**.
+  when you press **Esc** or **Hide**. **Esc** also closes a **Compare with pinned…** diff.
 - **`.env` secrets** open as a table of keys:
   - **Keys / Raw** switches between the table and the file as stored.
   - **Sorted / File order** sorts the table by section and key, or shows the file's own order.
@@ -191,8 +192,9 @@ pick the secret up again.
 **If someone else saved first**, your save is refused instead of overwriting their work. You can
 **Reapply my changes to the latest** (for `.env` secrets) or **Start over from the latest**.
 
-**If you try to leave with unsaved changes**, by opening another secret or switching source,
-the app asks first. **Keep editing** is the default.
+**If you try to leave with unsaved changes**, by opening another secret, switching or adding a
+source, following a link, opening the Drift view or switching skin, the app asks first. **Keep
+editing** is the default. If you discard and the next step fails, your draft stays protected.
 
 ### Creating
 
@@ -269,14 +271,18 @@ Open it from the **Drift** tab, or **Compare keys** on a matrix row.
   off your iPhone and other devices unless you allow **Universal Clipboard** in Settings.
 - **Protected names**: saving, saving to a file and deleting need the word **confirm** typed.
 - **Production banner**: production secrets are always marked in red.
-- **Read-only**: a source, or the whole app, can refuse all changes.
+- **Read-only**: a source, or the whole app, can refuse all changes. A form that is already open
+  disables **Save**, **Create** and **Delete** and says why.
 - **Review before every save**, and saves never overwrite someone else's newer change.
 - **Drift never shows values**: it compares keys without decrypting anything into view.
 - **Lock (Mac app)**: lock the app with **⌘L** (or **Go → Lock**), or have it lock itself after a while
-  without use. Unlocking asks for Touch ID or your password. A half-finished edit is kept.
+  without use. Unlocking asks for Touch ID or your password. A half-finished edit is kept. On a
+  Mac with neither, the lock only hides the screen, and the lock screen says so.
 - **Hidden from screen sharing (Mac app)**: the window doesn't appear in screenshots, recordings
   or screen shares, unless you allow it in Settings.
 - **Audit log** (optional): a record of every change and export (what and when, never the values).
+  If a save works but something after it doesn't (the audit line, or copying a Storage secret's
+  readers to the new version), a banner says so.
 
 ---
 
@@ -300,7 +306,8 @@ Your settings are kept in one file, `~/.berglas-ui/config.yaml`, which the app w
 
 If your team uses service accounts, the app can act as one instead of you. Once they're listed
 in your settings file, an **Act as** picker appears at the top of the window (and in ⌘K). Switching
-reloads the list, since a different identity may see different secrets.
+reloads the list, since a different identity may see different secrets. The old identity's
+secret names go away at once, even if the new list fails to load.
 
 ---
 
@@ -315,7 +322,7 @@ Press **?** at any time to see them all. The main ones:
 | / | Filter the secret list |
 | ⌘B | Hide or show the side bar |
 | ? | Show all shortcuts |
-| Esc | Close a dialog, clear a filter, hide a revealed value |
+| Esc | Close a dialog, clear a filter, hide a revealed value or a compare diff |
 | ↑ ↓, Enter | Move and pick in lists and menus |
 | ⌘F, ⌘G | Find in the window, next match (Mac app) |
 | ⌘L | Lock (Mac app) |
