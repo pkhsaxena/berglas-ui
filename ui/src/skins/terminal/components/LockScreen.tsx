@@ -1,3 +1,4 @@
+import { inDesktop } from '../../../core/desktop'
 import type { LockState } from '../../../core/hooks/useLock'
 
 /** Covers the window while locked; the page underneath keeps its state. */
@@ -31,7 +32,11 @@ export function LockScreen({ l }: { l: LockState }) {
           </span>
         )}
         {l.mode === 'passkey' && !l.busy && !l.ended && !l.error && <span className="muted small">{'# ending the session…'}</span>}
-        {l.mode === 'none' && <span className="muted small"># this only hides the screen: berglas-ui runs without passkeys</span>}
+        {l.mode === 'none' && (
+          <span className="muted small">
+            {inDesktop() ? "# this only hides the screen: macOS can't check it's you on this mac (no touch id or login password to ask for)" : '# this only hides the screen: berglas-ui runs without passkeys'}
+          </span>
+        )}
         {l.error && <span className="t-error small">{l.error}</span>}
       </div>
     </div>
