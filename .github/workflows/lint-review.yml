@@ -1,0 +1,120 @@
+# Linters as review comments: reviewdog posts what golangci-lint, oxlint and
+# actionlint find on the lines a pull request adds, so old findings stay out
+# of the way and new ones show up where they were written. Drafts are skipped
+# like in ci.yml.
+name: Lint review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # which parts the pull request touches; a linter for a part it doesn't
+  # touch is skipped (a change to this file runs them all)
+  changes:
+    name: changed paths
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      ui: ${{ steps.filter.outputs.ui }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            core:
+              - .github/workflows/lint-review.yml
+              - 'core/**'
+            ui:
+              - .github/workflows/lint-review.yml
+              - 'ui/**'
+            workflows:
+              - '.github/workflows/**'
+
+  golangci-lint:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # errors on added lines fail the check; config in core/.golangci.yml
+      - uses: reviewdog/action-golangci-lint@284129a3ac23bc5d8ac1522e0b6511df74a8836d # v2.10.2
+        with:
+          workdir: core
+          go_version_file: core/go.mod
+          golangci_lint_version: v2.15.0
+          # the mac app's command only builds on macOS
+          golangci_lint_flags: ./cmd/berglas-ui ./internal/... ./webui/...
+          reporter: github-pr-review
+          filter_mode: added
+          fail_level: error
+
+  oxlint:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        with:
+          reviewdog_version: v0.21.3
+      # warnings are comments; an error on an added line fails the check
+      # (ci.yml's npm run lint still fails on any error anywhere)
+      - name: oxlint
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+        run: |
+          npx oxlint --format=checkstyle |
+            reviewdog -f=checkstyle -name=oxlint -reporter=github-pr-review -filter-mode=added -fail-level=error
+
+  actionlint:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: reviewdog/action-actionlint@ae857e78c1b42b3d0a49637181b09d3d56d402b4 # v1.84.1
+        with:
+          reporter: github-pr-review
+          filter_mode: added
+          fail_level: error
