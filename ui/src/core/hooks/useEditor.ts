@@ -123,6 +123,17 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
     }
   }
 
+  /** tryEdit for a form that shows its own error: the refusal's text, or '' when applied. */
+  const editOrWhy = (fn: () => string): string => {
+    try {
+      setDraft(fn())
+      setError('')
+      return ''
+    } catch (e) {
+      return errText(e)
+    }
+  }
+
   const env = mode === 'env' ? parseEnv(draft) : null
 
   const edits = {
@@ -141,8 +152,10 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
       const k = key.trim()
       if (!isValidKey(k)) return 'keys are letters, digits, _ . - and cannot start with a digit'
       if (parseEnv(draft).some((l) => l.kind === 'pair' && l.key === k)) return `${k} already exists — edit its value instead`
-      if (tryEdit(() => (afterLine === undefined ? setKey(draft, k, value) : insertKeyAfter(draft, afterLine, k, value)))) setAdded((a) => [...a.filter((x) => x !== k), k])
-      return ''
+      // refused (a value it can't write safely): say why, so the form keeps what was typed
+      const why = editOrWhy(() => (afterLine === undefined ? setKey(draft, k, value) : insertKeyAfter(draft, afterLine, k, value)))
+      if (!why) setAdded((a) => [...a.filter((x) => x !== k), k])
+      return why
     },
     /**
      * Renames the key on line `i`. Returns why not (an invalid name, or one
@@ -154,8 +167,9 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
       if (parseEnv(draft).some((l, j) => j !== i && l.kind === 'pair' && l.key === k)) return `${k} already exists`
       const old = parseEnv(draft)[i]
       // an added key keeps its place at the end under its new name
-      if (tryEdit(() => renameLine(draft, i, k)) && old?.kind === 'pair') setAdded((a) => a.map((x) => (x === old.key ? k : x)))
-      return ''
+      const why = editOrWhy(() => renameLine(draft, i, k))
+      if (!why && old?.kind === 'pair') setAdded((a) => a.map((x) => (x === old.key ? k : x)))
+      return why
     },
     /** Sets several keys at once (rewrites existing ones, appends new ones); false when refused. */
     setKeys: (pairs: { key: string; value: string }[]): boolean => {
