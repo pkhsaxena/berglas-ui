@@ -84,6 +84,19 @@ ui/     React + Vite + TypeScript; talks only to the core's api (see ui/src/core
 
 There are no published builds yet. Build the mac app yourself:
 
+To build it and install it in `/Applications` in one go:
+
+```bash
+scripts/install-mac.sh                  # this checkout's last commit; Apple silicon build (universal on Intel)
+scripts/install-mac.sh --ref v0.1.0     # a tag, branch or commit; --universal, --dest ~/Applications, --yes, --open
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install-mac.sh | zsh
+                                        # no checkout: the latest release's source (main before the first)
+```
+
+It packs the source into a tarball (`git archive`, or GitHub's) and builds it in a temporary
+folder, so uncommitted changes, `node_modules` and `dist/` stay out. Replacing an installed app,
+or quitting a running one, asks first (`--yes` skips both). To only build:
+
 ```bash
 scripts/build-mac.sh            # → dist/berglas-ui.app; UNIVERSAL=1 for Apple silicon + Intel
 open dist/berglas-ui.app

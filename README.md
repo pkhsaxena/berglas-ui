@@ -92,7 +92,13 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
 2. **Build and open it.** There are no published builds yet; you need Go and Node.
 
    ```bash
-   scripts/build-mac.sh && open dist/berglas-ui.app        # the mac app
+   scripts/install-mac.sh        # the mac app: builds it for this Mac and puts it in /Applications
+   ```
+
+   No checkout? The same script fetches the source itself:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install-mac.sh | zsh
    ```
 
    or, in a browser on any platform:
