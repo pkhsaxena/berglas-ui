@@ -20,9 +20,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # which parts a pull request touches; the jobs below skip the parts it
+  # doesn't (a skipped job counts as passed). Pushes to main and manual runs
+  # check everything, and so does a change to this file.
+  changes:
+    name: changed paths
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ui: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ui == 'true' }}
+      core: ${{ github.event_name != 'pull_request' || steps.filter.outputs.core == 'true' }}
+      docker: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docker == 'true' }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            ui:
+              - .github/workflows/ci.yml
+              - 'ui/**'
+            core:
+              - .github/workflows/ci.yml
+              - 'core/**'
+            docker:
+              - .github/workflows/ci.yml
+              - '.dockerignore'
+              - 'docker/**'
+              - 'ui/**'
+              - 'core/**'
+
   ui:
     name: ui (lint, test, build)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -48,7 +83,8 @@ jobs:
 
   core:
     name: core (gofmt, vet, test)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -109,7 +145,8 @@ jobs:
 
   desktop:
     name: mac app (vet, test, build)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     defaults:
@@ -144,7 +181,8 @@ jobs:
 
   docker:
     name: docker image (build)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

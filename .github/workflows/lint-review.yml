@@ -16,8 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  golangci-lint:
+  # which parts the pull request touches; a linter for a part it doesn't
+  # touch is skipped (a change to this file runs them all)
+  changes:
+    name: changed paths
     if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      ui: ${{ steps.filter.outputs.ui }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            core:
+              - .github/workflows/lint-review.yml
+              - 'core/**'
+            ui:
+              - .github/workflows/lint-review.yml
+              - 'ui/**'
+            workflows:
+              - '.github/workflows/**'
+
+  golangci-lint:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -40,7 +69,8 @@ jobs:
           fail_level: error
 
   oxlint:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,7 +102,8 @@ jobs:
             reviewdog -f=checkstyle -name=oxlint -reporter=github-pr-review -filter-mode=added -fail-level=error
 
   actionlint:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
