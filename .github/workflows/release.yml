@@ -125,6 +125,9 @@ jobs:
       - id: meta
         if: steps.has.outputs.dockerfile == 'true'
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          # the package page reads a multi-platform image's description from its index
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -141,6 +144,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           build-args: VERSION=${{ env.TAG }}
           provenance: mode=max
           sbom: true
@@ -178,7 +182,11 @@ jobs:
           UNIVERSAL: "1"
           VERSION: ${{ env.TAG }}
         run: scripts/build-mac.sh --dmg
+      # with its checksum, which scripts/install.sh checks it against
       - name: attach it to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        working-directory: dist
+        run: |
+          for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done
+          gh release upload "$TAG" ./*.dmg ./*.dmg.sha256 --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,115 +1,98 @@
-# berglas-ui
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo-light.svg" alt="berglas-ui: a GUI for berglas and Google Cloud Secret Manager" width="420">
+  </picture>
+</h1>
 
-An unofficial desktop and web UI for [berglas](https://github.com/GoogleCloudPlatform/berglas)
-secrets, on both of its backends: Cloud Storage + KMS (`berglas://`) and Secret Manager (`sm://`).
-Browse, read, compare and change your team's secrets, with guard rails that make mistakes hard.
+<h3 align="center">Your berglas secrets, with guard rails.</h3>
 
-> Not an official Google project, and not affiliated with or endorsed by Google.
-
-<p>
-  <img src="docs/screenshots/native-prod.png" alt="The native skin on demo data: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="49%">
-  <img src="docs/screenshots/terminal-drift.png" alt="The terminal skin on demo data: one service's keys compared across dev, staging and prod, with missing keys and a prod equals staging check" width="49%">
+<p align="center">
+  A desktop and web GUI for <a href="https://github.com/GoogleCloudPlatform/berglas">berglas</a> secrets on Google Cloud (GCP), on both of its backends:<br>
+  Cloud Storage + KMS (<code>berglas://</code>) and Secret Manager (<code>sm://</code>), <code>.env</code> files included.<br>
+  Browse, read, compare and change your team's secrets, without the mistakes.
 </p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/pkhsaxena/berglas-ui/actions/workflows/ci.yml"><img src="https://github.com/pkhsaxena/berglas-ui/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/pkhsaxena/berglas-ui/releases/latest"><img src="https://img.shields.io/github/v/release/pkhsaxena/berglas-ui?color=ffb454" alt="Latest release"></a>
+  <a href="https://github.com/pkhsaxena/berglas-ui/pkgs/container/berglas-ui"><img src="https://img.shields.io/badge/docker-ghcr.io-30324a" alt="Docker image on ghcr.io"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-30324a" alt="License: Apache-2.0"></a>
+</p>
 
-- **One window for all your secrets**: buckets (Storage + KMS) and projects (Secret Manager),
-  grouped by service, with dev / staging / prod in their own colours
-- **Hidden until you ask**: reveal a value with a click; it hides itself again, and copies are
-  wiped from the clipboard
-- **`.env` secrets as a table**: filter keys and values, copy one key, or copy them all as shell
-  `export` lines
-- **Edit with a review step**: change keys one by one or paste `KEY=value` lines, see exactly what
-  will change, and nothing is written until you save
-- **Never overwrite a teammate**: a save is refused if someone saved in between
-- **Versions**: view, diff and restore any earlier version
-- **Compare environments**: a service × environment matrix, and key drift that shows which keys
-  are missing or differ, without ever showing a value
-- **Pin and compare**: keep one secret open and compare others against it
-- **Protected names**: saving or deleting `*-prod-*` (or any pattern you pick) needs the word
-  `confirm` typed
-- **Fast to get around**: ⌘K command palette, favourites, recents, watch a secret for changes
-- **Mac app**: native menus, Touch ID lock, hidden from screenshots and screen sharing
-- **Two looks**: native and terminal skins, with themes including the four Catppuccin flavours
+<p align="center">
+  <code>curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh</code>
+</p>
 
-## Built to keep secrets secret
+<p align="center">
+  <img src="docs/screenshots/hero.gif" alt="berglas-ui in 16 seconds, dark mode: opening a production .env secret under its red banner, revealing it, filtering to LOG_LEVEL and copying it, then jumping with Command K to orders-staging-env and comparing the orders service's keys across dev, staging and prod without showing any value" width="70%">
+</p>
 
-**It runs on your computer and talks only to Google Cloud.** There's no berglas-ui account, no
-server in between, no analytics and no telemetry. It signs in with your own Google login, so
-it can see and change exactly what your account already can, and nothing more. Secrets are read
-and written by Google's own [berglas](https://github.com/GoogleCloudPlatform/berglas) library.
+<p align="center"><sub>Not an official Google project, and not affiliated with or endorsed by Google.</sub></p>
 
-**Values stay out of sight.**
-- Nothing is shown until you click **Reveal**, and it hides again on its own after a minute.
-- Anything you copy is wiped from the clipboard after 30 seconds. In the mac app it's also
-  kept out of clipboard managers' history and off your other devices.
-- Comparing environments never puts a value on screen: the app compares fingerprints of the
-  values instead.
-- Values are never written to logs.
+---
 
-**Mistakes are hard to make.**
-- Every change shows you exactly what will be saved before anything is written.
-- Production secrets sit under a red banner.
-- Names you protect (say `*-prod-*`) need the word `confirm` typed before a save or delete.
-- A save never overwrites a change a teammate made in the meantime.
-- An optional audit log keeps a record of every change, without the values.
+## Why berglas-ui
 
-**The mac app goes further.**
-- It opens no network port at all: the window and the app run as one program, so nothing else
-  on your Mac can talk to it.
-- It stays out of screenshots, recordings and screen sharing.
-- It can lock itself when you step away; Touch ID unlocks it.
+berglas is a good way to keep secrets in Google Cloud. Working with them day to day is less
+good: long `berglas access` commands, bucket and object names to remember, values printed
+straight into your terminal, and nothing between you and an edit to production.
 
-The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
-
-## See it in action
-
-**Reveal a secret, filter its keys, copy one**
-
-<img src="docs/screenshots/reveal.gif" alt="Opening a production .env secret, revealing it, filtering its keys to LOG_LEVEL and copying it; the clipboard clears in 30 seconds" width="100%">
-
-**Edit, review the change, type `confirm` for a protected secret, save**
-
-<img src="docs/screenshots/edit.gif" alt="Editing a protected production secret: changing LOG_LEVEL, adding FEATURE_REFUNDS, reviewing the diff of one added and one changed key; Save to production stays disabled until confirm is typed, then a new version is saved" width="100%">
-
-**A teammate saved first: your save is refused, then your change is reapplied on top of theirs**
-
-<img src="docs/screenshots/conflict.gif" alt="Changing TIMEOUT_MS while a teammate saves a new QUEUE_URL; the save is refused, Reapply my changes to the latest shows only TIMEOUT_MS, and the saved secret has both changes" width="100%">
-
-**Jump with ⌘K, then compare a service across environments**
-
-<img src="docs/screenshots/compare.gif" alt="The command palette opens orders-staging-env; the matrix's compare keys opens drift for orders, showing missing keys and a prod equals staging warning without any values" width="100%">
+- **No paths to remember.** Your buckets and projects in one window, grouped by service, with
+  dev, staging and prod side by side.
+- **Hidden until you ask.** Values stay masked until you reveal them, hide again on their own,
+  and copies are wiped from the clipboard.
+- **Changes you can trust.** Every edit is reviewed before it's saved, production needs a
+  typed `confirm`, and a save never overwrites a teammate's.
+- **Nothing in between.** It runs on your computer with your own Google login. No account, no
+  server, no telemetry.
 
 ## Getting started
 
-1. **Sign in to Google once** (berglas-ui uses your own login, so you only see what your
-   account can see):
+**1. Sign in to Google once.** berglas-ui uses your own login, so you only see what your
+account can see (see [Permissions](#permissions)):
 
-   ```bash
-   gcloud auth application-default login
-   ```
+```bash
+gcloud auth application-default login
+```
 
-2. **Build and open it.** There are no published builds yet; you need Go and Node.
+**2. Install it** (macOS or Linux, Apple silicon, Intel or ARM):
 
-   ```bash
-   scripts/install-mac.sh        # the mac app: builds it for this Mac and puts it in /Applications
-   ```
+```bash
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh
+```
 
-   No checkout? The same script fetches the source itself:
+It asks what to install, shows a summary, and changes nothing until you say yes. Every
+download is checked against the release's checksums, and nothing runs with `sudo`.
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install-mac.sh | zsh
-   ```
+<details>
+<summary>Other ways to install</summary>
 
-   or, in a browser on any platform:
+<br>
 
-   ```bash
-   npm --prefix ui install && npm --prefix ui run build
-   cd core && go run ./cmd/berglas-ui -open
-   ```
+Add options after `sh -s --` to answer the installer's questions ahead, for example
+`curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh -s -- --docker`.
 
-3. **Add your sources.** On first run a setup guide asks for your buckets and projects, checks
-   each one is reachable, and suggests how their names group and which ones to protect.
+| To install | Add |
+| --- | --- |
+| the mac app from the release (the default on macOS) | `--app` |
+| the mac app, built on your mac (needs Xcode's command line tools, Go and Node) | `--from-source` |
+| the command line version, then run `berglas-ui -open` (the default on Linux) | `--binary` |
+| the browser version in Docker, kept running | `--docker` (`--port 9090`, `--demo`) |
+| a specific version | `--version v0.1.1` |
+| somewhere else | `--dest ~/Applications` (the app), `--dest /usr/local/bin` (the binary) |
+| without questions, replacing what's installed | `--yes` |
+
+Rather read it first? `curl -fsSLO https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh`, read `install.sh`, then `sh install.sh`. Or download
+from [Releases](https://github.com/pkhsaxena/berglas-ui/releases) by hand and check it against
+`checksums.txt`.
+
+All the options are in `sh install.sh --help` and the [reference](docs/REFERENCE.md#releases).
+
+</details>
+
+**3. Add your sources.** On first run a setup guide asks for your buckets and projects, checks
+each one is reachable, and suggests how their names group and which ones to protect.
 
 <p align="center"><img src="docs/screenshots/native-setup.png" alt="The setup guide's first step: a bucket marked reachable, with suggestions for how its secret names group" width="70%"></p>
 
@@ -117,22 +100,91 @@ The details, including the known limits, are in **[SECURITY.md](SECURITY.md)**.
 Google Cloud:
 
 ```bash
-cd core && go run ./cmd/berglas-ui -demo -open
+berglas-ui -demo -open
 ```
 
-**Rather keep it running in the background?** Run the browser version in Docker, bookmark it,
-and sign in with a passkey (Touch ID, Windows Hello or your phone). Locking signs the browser
-out until the passkey unlocks it again:
+**Rather keep it running in the background?** Install it with `--docker`, bookmark
+`http://berglas-ui.localhost:8080` and sign in with a passkey (Touch ID, Windows Hello or your
+phone). The installer prints a one-time link to register it; `docker logs berglas-ui` shows it
+again. Locking signs the browser out until the passkey unlocks it:
 
-```bash
-docker compose -f docker/compose.yaml up -d
-docker compose -f docker/compose.yaml logs berglas-ui   # a one-time link to register your passkey
-```
+<p align="center">
+<img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="70%">
+</p>
 
-<img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="100%">
+## A quick tour
 
-Then open `http://berglas-ui.localhost:8080`. The details are in the
-[reference](docs/REFERENCE.md#run).
+### Everything in one window
+
+<img src="docs/screenshots/native-prod.png" alt="The native skin on demo data in the system's dark mode: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="100%">
+
+Buckets (Storage + KMS) and projects (Secret Manager) sit together, grouped by service, each
+environment in its own colour. The matrix shows every service across dev, staging and prod,
+and production secrets sit under a red banner.
+
+### Reveal and copy, safely
+
+<img src="docs/screenshots/reveal.gif" alt="Opening a production .env secret, revealing it, filtering its keys to LOG_LEVEL and copying it; the clipboard clears in 30 seconds" width="100%">
+
+Nothing shows until you click **Reveal**, and it hides again after a minute (or
+<kbd>Esc</kbd>). `.env` secrets open as a table: filter keys and values, copy one key, or copy
+them all as `export` lines. Anything you copy is wiped from the clipboard after 30 seconds.
+
+### Edit with a review step
+
+<img src="docs/screenshots/edit.gif" alt="Editing a protected production secret: changing LOG_LEVEL, adding FEATURE_REFUNDS, reviewing the diff of one added and one changed key; Save to production stays disabled until confirm is typed, then a new version is saved" width="100%">
+
+Change keys one by one or paste `KEY=value` lines, then see exactly what will change. Names you
+protect (say `*-prod-*`) need the word `confirm` typed before a save or a delete.
+
+### Never overwrite a teammate
+
+<img src="docs/screenshots/conflict.gif" alt="Changing TIMEOUT_MS while a teammate saves a new QUEUE_URL; the save is refused, Reapply my changes to the latest shows only TIMEOUT_MS, and the saved secret has both changes" width="100%">
+
+If someone saved while you were editing, your save is refused instead of overwriting theirs.
+One click reapplies your change on top of the latest version.
+
+### Compare environments without seeing values
+
+<img src="docs/screenshots/compare.gif" alt="The command palette opens orders-staging-env; the matrix's compare keys opens drift for orders, showing missing keys and a prod equals staging warning without any values" width="100%">
+
+<kbd>⌘K</kbd> jumps to any secret, source or action. **Compare keys** lines up a service's
+environments and shows which keys are missing or differ, and when prod matches staging, by
+fingerprint: no value is ever shown.
+
+### And a lot more
+
+| Feature | What it does |
+| --- | --- |
+| **Versions** | View, diff and restore any earlier version. |
+| **Pin and compare** | Keep one secret open and compare others against it. |
+| **Watch** | Get told when a secret you care about changes. |
+| **Favourites and recents** | The secrets you use most, a click away. |
+| **Mac app** | Native menus, a Touch ID lock (<kbd>⌘L</kbd>), and a window that stays out of screenshots and screen sharing. |
+| **Browser version** | The same app in your browser, signed in with a passkey; also as a Docker image. |
+| **Two looks** | Native and terminal skins, with themes including the four Catppuccin flavours. |
+| **Audit log** | An optional record of every change, without the values. |
+| **Keyboard first** | <kbd>⌘K</kbd> palette, <kbd>/</kbd> to filter, <kbd>?</kbd> for every shortcut. |
+
+## Built to keep secrets secret
+
+It runs on your computer and talks only to Google Cloud, through Google's own
+[berglas](https://github.com/GoogleCloudPlatform/berglas) library. Values stay hidden until you
+ask, are never written to logs, and comparing environments compares fingerprints, not values.
+The mac app opens no network port at all. The details, including the known limits, are in
+**[SECURITY.md](SECURITY.md)**.
+
+## Permissions
+
+berglas-ui can do exactly what your Google account can, and nothing more. The usual IAM roles:
+
+| To | Cloud Storage + KMS (`berglas://`) | Secret Manager (`sm://`) |
+| --- | --- | --- |
+| list and read secrets | `roles/storage.objectViewer` on the bucket, `roles/cloudkms.cryptoKeyDecrypter` on the key | `roles/secretmanager.viewer` and `roles/secretmanager.secretAccessor` |
+| change them | `roles/storage.objectAdmin` on the bucket, `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key | `roles/secretmanager.secretVersionAdder` |
+| create and delete them | the same | `roles/secretmanager.admin` |
+
+To act as a service account instead, see [credentials](docs/REFERENCE.md#credentials).
 
 ## Learn more
 

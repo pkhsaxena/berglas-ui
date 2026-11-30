@@ -8,7 +8,7 @@ secrets, on both of its backends: Cloud Storage + KMS (`berglas://`) and Secret 
 This is the technical reference: install, credentials, the config file, the mac app, UI development, the security model and the API. **New here? Start with the [README](../README.md)** and the [user guide](GUIDE.md): everything the app does, in plain language.
 
 <p>
-  <img src="screenshots/native-prod.png" alt="The native skin on demo data: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="49%">
+  <img src="screenshots/native-prod.png" alt="The native skin on demo data in the system's dark mode: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="49%">
   <img src="screenshots/terminal-drift.png" alt="The terminal skin on demo data: one service's keys compared across dev, staging and prod, with missing keys and a prod equals staging check" width="49%">
 </p>
 
@@ -82,20 +82,44 @@ ui/     React + Vite + TypeScript; talks only to the core's api (see ui/src/core
 
 ## releases
 
-There are no published builds yet. Build the mac app yourself:
-
-To build it and install it in `/Applications` in one go:
+Each release has the mac app (one universal `.dmg`), the browser version's binaries for macOS
+and Linux (amd64 and arm64) with their `checksums.txt`, and the Docker image
+`ghcr.io/pkhsaxena/berglas-ui` (tagged with the version, e.g. `0.1.1`, and `latest`). The
+installer picks the one you want:
 
 ```bash
-scripts/install-mac.sh                  # this checkout's last commit; Apple silicon build (universal on Intel)
-scripts/install-mac.sh --ref v0.1.0     # a tag, branch or commit; --universal, --dest ~/Applications, --yes, --open
-curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install-mac.sh | zsh
-                                        # no checkout: the latest release's source (main before the first)
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh
+scripts/install.sh              # the same, from a checkout
 ```
 
-It packs the source into a tarball (`git archive`, or GitHub's) and builds it in a temporary
-folder, so uncommitted changes, `node_modules` and `dist/` stay out. Replacing an installed app,
-or quitting a running one, asks first (`--yes` skips both). To only build:
+In a terminal it asks numbered questions, each with a default, then shows a summary and
+changes nothing until you confirm. Options answer the questions ahead (after `| sh -s --`
+when piped). Without a terminal, or with `--yes`, it asks nothing and uses the defaults; then
+replacing an installed app, binary or container needs `--yes`.
+
+| option | what it does |
+| --- | --- |
+| `--app` | the mac app from the release's `.dmg`, into `/Applications` (the default on macOS) |
+| `--from-source` | the mac app, built on this mac from the release's source (needs Xcode's command line tools, Go and Node) |
+| `--binary` | the command line version, into `~/.local/bin` (the default on Linux) |
+| `--docker` | the browser version in Docker, kept running (see [in Docker](#run)) |
+| `--version V` | a release instead of the latest; `--from-source` also takes a branch or commit |
+| `--dest DIR` | where the app or the binary goes, e.g. `~/Applications`, which needs no admin |
+| `--universal` | `--from-source`: one app for Apple silicon and Intel (always, on an Intel mac) |
+| `--port N`, `--demo` | `--docker`: another port than 8080; made-up secrets, nothing saved |
+| `--open`, `--yes` | open the app when done; ask nothing |
+
+Every download is checked against the release's SHA-256 checksums. Releases after v0.1.1 also
+publish the `.dmg`'s; for earlier ones the installer says it can't check it and asks first.
+Nothing runs with `sudo`: if a folder isn't yours to write, it stops and suggests another. A
+running app is quit before it's replaced, and the new one is copied next to the old one
+before they swap, so a failed install leaves the old app in place. Each step's output goes to
+a log; when a step fails, the installer prints the end of the log and keeps it.
+
+`--from-source` packs the source into a tarball (GitHub's, or `git archive` when run from a
+checkout, which it also offers to build) and builds it in a temporary folder, so uncommitted
+changes, `node_modules` and `dist/` stay out. `scripts/install-mac.sh`, which did this before,
+now runs `scripts/install.sh --from-source`. To only build:
 
 ```bash
 scripts/build-mac.sh            # → dist/berglas-ui.app; UNIVERSAL=1 for Apple silicon + Intel
@@ -104,9 +128,10 @@ scripts/build-mac.sh --dmg      # also → dist/berglas-ui-<version>-<arch>.dmg,
 ```
 
 It needs Xcode's command line tools, Go and Node. The build is **signed ad hoc and not
-notarized**: it runs on the Mac that built it, and on any other Mac Gatekeeper warns or blocks
-it. Handing it to others needs a Developer ID signature and notarization; until then, someone
-opening it from the `.dmg` allows it once in System Settings → Privacy & Security → Open Anyway.
+notarized**. A copy downloaded in a browser is marked as coming from the internet, so
+Gatekeeper blocks it until it's allowed once in System Settings → Privacy & Security → Open
+Anyway. The installer downloads with `curl`, which doesn't mark it, and checks the checksum
+instead. Handing it out without either needs a Developer ID signature and notarization.
 The browser version
 is one Go binary with the ui embedded (`cd core && go build ./cmd/berglas-ui`, after building
 the ui) and runs wherever Go does;
@@ -213,8 +238,15 @@ phone. From then on, open the address and sign in with the passkey; the core pri
   prints a link with a new token, and the api also takes it as `Authorization: Bearer`. A
   `-demo` run without `-config` does this too, so demo passkeys don't pile up in your keychain
 
-**in Docker**, the browser version can run in the background and open from a bookmark. From the
-repository root:
+**in Docker**, the browser version can run in the background and open from a bookmark. The
+installer starts the published image as the container `berglas-ui`, with the hardening below:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pkhsaxena/berglas-ui/main/scripts/install.sh | sh -s -- --docker
+docker logs berglas-ui          # the one-time setup link again
+```
+
+Or build the image from a checkout with compose:
 
 ```bash
 docker compose -f docker/compose.yaml up -d
@@ -222,8 +254,10 @@ docker compose -f docker/compose.yaml logs berglas-ui   # the one-time setup lin
 ```
 
 Then bookmark `http://berglas-ui.localhost:8080`. It restarts with Docker, and uses your
-`~/.config/gcloud` (read-only) and `~/.berglas-ui`. `BERGLAS_UI_PORT=9090` picks another port.
-The port is published on loopback only. On Linux, run it as you, so the container can read
+`~/.config/gcloud` (read-only) and `~/.berglas-ui`. `BERGLAS_UI_PORT=9090` (compose) or
+`--port 9090` (the installer) picks another port. The port is published on loopback only, the
+container's filesystem is read-only, and it has no capabilities. The installer handles Linux
+itself; with compose, on Linux, run it as you, so the container can read
 your gcloud files, and create `~/.berglas-ui` first (Docker would create it owned by root):
 `mkdir -p ~/.berglas-ui`, then
 `BERGLAS_UI_USER=$(id -u):$(id -g) docker compose -f docker/compose.yaml up -d`. The lock
