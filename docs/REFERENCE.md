@@ -8,7 +8,7 @@ secrets, on both of its backends: Cloud Storage + KMS (`berglas://`) and Secret 
 This is the technical reference: install, credentials, the config file, the mac app, UI development, the security model and the API. **New here? Start with the [README](../README.md)** and the [user guide](GUIDE.md): everything the app does, in plain language.
 
 <p>
-  <img src="screenshots/native-prod.png" alt="The native skin on demo data: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="49%">
+  <img src="screenshots/native-prod.png" alt="The native skin on demo data in the system's dark mode: a production secret under a red banner, with the service by environment matrix and the overview beside it" width="49%">
   <img src="screenshots/terminal-drift.png" alt="The terminal skin on demo data: one service's keys compared across dev, staging and prod, with missing keys and a prod equals staging check" width="49%">
 </p>
 
