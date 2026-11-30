@@ -97,4 +97,8 @@ test('reapplyLosses: key value changes carry, other edits do not', () => {
   expect(reapplyLosses('# c\nA=1\n', 'A=1\n')).toEqual({ lines: [], deleted: 1 })
   // order alone isn't counted
   expect(reapplyLosses('A=1\nB=2\n', 'B=2\nA=1\n')).toEqual({ lines: [], deleted: 0 })
+  // a line deleted while another changed elsewhere: both counted
+  expect(reapplyLosses('A=1\n# x\n# z\n', 'A=1\n# z\n# new\n')).toEqual({ lines: [3], deleted: 1 })
+  // a line replaced in place is a change, not a deletion
+  expect(reapplyLosses('A=1\n# x\nB=2\n', 'A=1\n# y\nB=2\n')).toEqual({ lines: [2], deleted: 0 })
 })

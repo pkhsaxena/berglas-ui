@@ -116,23 +116,59 @@ export function reapplyEnv(original: string, draft: string, latest: string): { t
  */
 export function reapplyLosses(original: string, draft: string): { lines: number[]; deleted: number } {
   const sig = (l: EnvLine) => (l.kind === 'pair' ? `${l.prefix.trim()}\0${l.key}\0${l.value}` : l.raw.trim())
+  const replay = parseEnv(reapplyEnv(original, draft, original).text)
+    .map(sig)
+    .filter((k) => k)
+  const mine = parseEnv(draft)
+    .map((l) => ({ k: sig(l), line: l.line }))
+    .filter((l) => l.k)
+  // the draft's lines the replay can't match (as a multiset, so a move isn't a loss)
   const left = new Map<string, number>()
-  for (const l of parseEnv(reapplyEnv(original, draft, original).text)) {
-    const k = sig(l)
-    if (k) left.set(k, (left.get(k) ?? 0) + 1)
+  for (const k of replay) left.set(k, (left.get(k) ?? 0) + 1)
+  const lost = new Set<number>()
+  mine.forEach((l, j) => {
+    const n = left.get(l.k) ?? 0
+    if (n > 0) left.set(l.k, n - 1)
+    else lost.add(j)
+  })
+  // what's left of the replay is lines the draft changed or deleted: line the
+  // two up, and in each stretch between matching lines, the replay's leftovers
+  // beyond the draft's lost lines there are deletions
+  const unmatched = new Map(left)
+  const isLeftover = (k: string) => {
+    const n = unmatched.get(k) ?? 0
+    if (n === 0) return false
+    unmatched.set(k, n - 1)
+    return true
   }
-  const lines: number[] = []
-  for (const l of parseEnv(draft)) {
-    const k = sig(l)
-    if (!k) continue
-    const n = left.get(k) ?? 0
-    if (n > 0) left.set(k, n - 1)
-    else lines.push(l.line)
+  let deleted = 0
+  let r = 0
+  let d = 0
+  for (const [ri, di] of [...commonPairs(replay, mine.map((l) => l.k)), [replay.length, mine.length]]) {
+    let gone = 0
+    for (; r < ri; r++) if (isLeftover(replay[r])) gone++
+    let changed = 0
+    for (; d < di; d++) if (lost.has(d)) changed++
+    deleted += Math.max(0, gone - changed)
+    r = ri + 1
+    d = di + 1
   }
-  // what's left of the replay is lines the draft changed (counted above) or deleted
-  let rest = 0
-  for (const n of left.values()) rest += n
-  return { lines, deleted: Math.max(0, rest - lines.length) }
+  return { lines: [...lost].map((j) => mine[j].line), deleted }
+}
+
+/** Index pairs of a longest common subsequence of a and b, in order. */
+function commonPairs(a: string[], b: string[]): [number, number][] {
+  const n = a.length
+  const m = b.length
+  const len: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1])
+  const out: [number, number][] = []
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) out.push([i++, j++])
+    else if (len[i + 1][j] >= len[i][j + 1]) i++
+    else j++
+  }
+  return out
 }
 
 /** Diffs two texts, adding the key view when both look like .env files. */
