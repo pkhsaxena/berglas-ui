@@ -64,6 +64,8 @@ jobs:
 
   binaries:
     needs: plan
+    # on a manual run release-please is skipped, which would skip these too
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -93,6 +95,8 @@ jobs:
 
   docker:
     needs: plan
+    # on a manual run release-please is skipped, which would skip these too
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -145,6 +149,8 @@ jobs:
 
   mac-app:
     needs: plan
+    # on a manual run release-please is skipped, which would skip these too
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
