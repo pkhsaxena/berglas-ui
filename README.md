@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hero.gif" alt="berglas-ui in 16 seconds, dark mode: opening a production .env secret under its red banner, revealing it, filtering to LOG_LEVEL and copying it, then jumping with Command K to orders-staging-env and comparing the orders service's keys across dev, staging and prod without showing any value" width="70%">
+  <img src="docs/screenshots/hero.gif" alt="berglas-ui in 16 seconds, dark mode: opening a production .env secret under its red banner, revealing it, filtering to LOG_LEVEL and copying it, then jumping with Command K to orders-staging-env and comparing the orders service's keys across dev, staging and prod without showing any value" width="100%">
 </p>
 
 <p align="center"><sub>Not an official Google project, and not affiliated with or endorsed by Google.</sub></p>
@@ -94,7 +94,7 @@ All the options are in `sh install.sh --help` and the [reference](docs/REFERENCE
 **3. Add your sources.** On first run a setup guide asks for your buckets and projects, checks
 each one is reachable, and suggests how their names group and which ones to protect.
 
-<p align="center"><img src="docs/screenshots/native-setup.png" alt="The setup guide's first step: a bucket marked reachable, with suggestions for how its secret names group" width="70%"></p>
+<p align="center"><img src="docs/screenshots/native-setup.png" alt="The setup guide's first step: a bucket marked reachable, with suggestions for how its secret names group" width="100%"></p>
 
 **Want to look around first?** Demo mode fills the app with made-up secrets; nothing reaches
 Google Cloud:
@@ -109,7 +109,7 @@ phone). The installer prints a one-time link to register it; `docker logs bergla
 again. Locking signs the browser out until the passkey unlocks it:
 
 <p align="center">
-<img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="70%">
+<img src="docs/screenshots/passkey-lock.gif" alt="Registering a passkey with Touch ID in Firefox, locking berglas-ui from the Command K menu, and unlocking it with the passkey" width="100%">
 </p>
 
 ## A quick tour
