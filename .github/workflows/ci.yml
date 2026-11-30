@@ -71,9 +71,9 @@ jobs:
         run: go list ./... | grep -v /cmd/berglas-ui-desktop | xargs go vet
       - name: go test
         run: go list ./... | grep -v /cmd/berglas-ui-desktop | xargs go test -race
-      # known vulnerabilities in the code paths the core actually calls
+      # known vulnerabilities in the code paths the core actually calls (the mac app's in its own job)
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go list ./... | grep -v /cmd/berglas-ui-desktop | xargs go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
   secrets:
     name: secret scan (gitleaks)
@@ -131,6 +131,9 @@ jobs:
         run: for f in cmd/berglas-ui-desktop/selftest*.js; do node --check "$f"; done
       - run: go vet ./cmd/berglas-ui-desktop/...
       - run: go test -race ./cmd/berglas-ui-desktop/...
+      # with the build's tags, so it scans what the app ships
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -tags desktop,production ./cmd/berglas-ui-desktop
       # the same build as scripts/build-mac.sh, without the ui (the embed is empty) or the .app bundle
       - name: go build
         env:
