@@ -317,6 +317,8 @@ td.removed-val { color: var(--n-muted); }
 .pin-missing li + li { border-top: 1px solid var(--n-line); }
 .pin-missing li > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pin-missing li > button { flex: none; margin-left: auto; }
+/* the +/−/~ marker sits right next to its key, not spread across the spare width */
+table.diff td:first-child { width: 1.5ch; padding-right: 4px; white-space: nowrap; }
 .diff-lines { font: 12.5px/1.6 var(--mono); border: 1px solid var(--n-line); border-radius: 8px; overflow-x: auto; margin: 6px 0 0; padding: 4px 0; white-space: pre; }
 .diff-lines .add { background: color-mix(in srgb, var(--n-good) 14%, transparent); color: var(--n-good); padding: 0 10px; }
 .diff-lines .del { background: color-mix(in srgb, var(--n-bad) 12%, transparent); color: var(--n-bad); padding: 0 10px; }
