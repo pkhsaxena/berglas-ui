@@ -82,7 +82,7 @@ export function OverviewPane({ source, list, onSelect, titleTabs, wideTabs }: Ov
             </div>
             <ul className="clean">
               {o.recent.map((s) => (
-                <li key={s.name} className="kv">
+                <li key={s.name} className="kv when">
                   <span>{link(s)}</span>
                   <span className="muted">{ago(s.updatedAt)}</span>
                 </li>
@@ -96,7 +96,7 @@ export function OverviewPane({ source, list, onSelect, titleTabs, wideTabs }: Ov
                 </div>
                 <ul className="clean">
                   {o.stale.slice(0, 5).map((s) => (
-                    <li key={s.name} className="kv">
+                    <li key={s.name} className="kv when">
                       <span>{link(s)}</span>
                       <span className="t-error">{ago(s.updatedAt)}</span>
                     </li>

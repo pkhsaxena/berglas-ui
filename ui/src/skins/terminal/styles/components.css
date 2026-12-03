@@ -196,6 +196,10 @@ main {
 .kv .label { color: var(--t-comment); text-transform: lowercase; flex: none; }
 .kv > span:last-child { color: var(--t-number); text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .kv > span.str:last-child { color: var(--t-string); }
+/* a name and how long ago it changed: the name wraps first; the time keeps at least 12ch and otherwise its full width, on one line */
+.kv.when > span:first-child { flex: 1 1 0; min-width: min(10ch, 40%); overflow-wrap: anywhere; }
+.kv.when > span:first-child .link { text-align: left; overflow-wrap: anywhere; }
+.kv.when > span:last-child { flex: 0 1 auto; min-width: 12ch; overflow-wrap: normal; }
 
 /* statuses are coloured words */
 .pill { display: inline; padding: 0; border: 0; background: none; font-size: inherit; white-space: nowrap; }

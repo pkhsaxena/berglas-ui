@@ -248,6 +248,11 @@ ul.grouped .rowbtn { padding-left: 8px; }
 /* key-value lists and tables */
 .kv { display: grid; grid-template-columns: minmax(11ch, auto) 1fr; gap: 14px; padding: 6px 0; align-items: baseline; }
 .kv + .kv { border-top: 1px solid var(--n-line); }
+/* a name and how long ago it changed: the name takes the spare width and wraps first; the time keeps at least 12ch and otherwise its full width, on one line */
+.kv.when { grid-template-columns: minmax(min(10ch, 40%), 1fr) minmax(12ch, max-content); }
+.kv.when > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.kv.when > :first-child .link { text-align: left; overflow-wrap: anywhere; }
+.kv.when > :last-child { text-align: right; overflow-wrap: normal; }
 .kv > :first-child { color: var(--n-muted); font-size: 12px; }
 .kv > :last-child { overflow-wrap: anywhere; min-width: 0; color: var(--n-fg); font-weight: 500; }
 .kv > :last-child .muted { font-weight: 400; }

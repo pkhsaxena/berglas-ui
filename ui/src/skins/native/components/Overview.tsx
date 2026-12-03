@@ -69,7 +69,7 @@ export function OverviewPane({ source, list, onSelect, titleTabs, wideTabs }: Ov
               <h3>Recently changed</h3>
               <ul className="clean">
                 {o.recent.map((s) => (
-                  <li key={s.name} className="kv" style={{ gridTemplateColumns: '1fr auto' }}>
+                  <li key={s.name} className="kv when">
                     <span>{link(s)}</span>
                     <span className="muted">{ago(s.updatedAt)}</span>
                   </li>
@@ -81,7 +81,7 @@ export function OverviewPane({ source, list, onSelect, titleTabs, wideTabs }: Ov
                 <h3>Untouched longest</h3>
                 <ul className="clean">
                   {o.stale.slice(0, 5).map((s) => (
-                    <li key={s.name} className="kv" style={{ gridTemplateColumns: '1fr auto' }}>
+                    <li key={s.name} className="kv when">
                       <span>{link(s)}</span>
                       <span className="bad-text">{ago(s.updatedAt)}</span>
                     </li>
