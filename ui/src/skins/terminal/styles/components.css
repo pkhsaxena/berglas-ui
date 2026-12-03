@@ -230,7 +230,7 @@ tr.env-changed > td:first-child { box-shadow: inset 2px 0 var(--t-number); }
 /* keys removed during an edit, listed under # updates until saved or restored */
 tr.env-removed > td { background: color-mix(in srgb, var(--t-error) 10%, transparent); }
 tr.env-removed > td:first-child { box-shadow: inset 2px 0 var(--t-error); }
-tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; line-height: 1.5; max-width: min(28ch, 40cqi); overflow-wrap: anywhere; }
+tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; margin-block: .2em; max-width: min(28ch, 40cqi); overflow-wrap: anywhere; }
 tr.env-removed .k, td.removed-val { text-decoration: line-through; }
 td.removed-val { color: var(--t-comment); }
 .removed-badge { color: var(--t-error); white-space: nowrap; }
@@ -555,6 +555,12 @@ a.about-link .github-mark { flex: none; color: var(--t-fg); }
 td { -webkit-user-select: none; user-select: none; }
 td .sel, td .k, td textarea, td input { -webkit-user-select: text; user-select: text; }
 td .sel { display: inline-block; max-width: 100%; vertical-align: top; }
+/* WebKit highlights a line only as tall as its letters, and when a selection
+   runs into one of these boxes from outside it also fills the line spacing
+   between the box's top and its first line: a strip over the text. A line
+   a little shorter than the letters leaves no such gap; the margin puts back the
+   spacing (1.6 line height), outside the box, where nothing is filled. */
+td .sel, td .k { line-height: 1.1; margin-block: .25em; }
 th, .badge, button, .kv .label { -webkit-user-select: none; user-select: none; }
 /* the top bar, side bar, pane titles and footer are controls, not text to
    copy: a drag starting there ran on across every pane and painted inputs as

@@ -309,7 +309,7 @@ tr.env-changed > td:first-child { box-shadow: inset 3px 0 var(--n-warn); }
 /* keys removed during an edit, listed under Updates until saved or restored */
 tr.env-removed > td { background: color-mix(in srgb, var(--n-bad) 8%, transparent); }
 tr.env-removed > td:first-child { box-shadow: inset 3px 0 var(--n-bad); }
-tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; line-height: 1.5; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
+tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
 tr.env-removed .k, td.removed-val { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--n-bad) 60%, transparent); }
 td.removed-val { color: var(--n-muted); }
 .removed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-bad); }
@@ -536,6 +536,12 @@ a.about-link .github-mark { flex: none; color: var(--n-fg); }
 td { -webkit-user-select: none; user-select: none; }
 td .sel, td .k, td textarea, td input { -webkit-user-select: text; user-select: text; }
 td .sel { display: inline-block; max-width: 100%; vertical-align: top; }
+/* WebKit highlights a line only as tall as its letters, and when a selection
+   runs into one of these boxes from outside it also fills the line spacing
+   between the box's top and its first line: a strip over the text. A line
+   a little shorter than the letters leaves no such gap; the margin puts back the
+   spacing (1.5 line height), outside the box, where nothing is filled. */
+td .sel, td .k { line-height: 1.1; margin-block: .2em; }
 th, .badge, button, .kv > :first-child { -webkit-user-select: none; user-select: none; }
 /* the toolbar, side bar, pane headers and footer are controls, not text to
    copy: a drag starting there ran on across every pane and painted the filter
