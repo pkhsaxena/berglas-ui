@@ -135,7 +135,7 @@ export function Value({ value, onCopy, persistent = false, against = null }: Pro
       )}
       {mode === 'env' && env ? (
         <div className="tablewrap" style={{ marginTop: 8 }}>
-          <table>
+          <table data-env-copy>
             <thead>
               <tr>
                 <th>key</th>

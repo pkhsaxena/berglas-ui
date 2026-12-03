@@ -139,6 +139,7 @@ Its value stays hidden until you ask for it.
   - **Copy as export lines** copies every key as `export KEY='value'` lines, ready to paste into
     a terminal.
   - While a filter is on, **Copy N shown** copies just those keys.
+  - Select several rows of the keys table and press ⌘C to copy them as `KEY=value` lines.
   - Everything you copy is wiped from the clipboard after 30 seconds (you can change this), as
     long as you haven't copied something else since.
 - **Save to file…** writes the revealed version to a file, after asking you first.

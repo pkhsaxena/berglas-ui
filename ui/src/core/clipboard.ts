@@ -30,6 +30,15 @@ export function setClipboardBackend(b: ClipboardBackend | null) {
 
 export async function copySecret(text: string, clearSeconds: number, onNote: (msg: string) => void): Promise<void> {
   await backend.write(text)
+  clearLater(text, clearSeconds, onNote)
+}
+
+/**
+ * Clears `text` from the clipboard after clearSeconds, if it is still there;
+ * for text that reached the clipboard some other way (a ⌘C the app filled in,
+ * see envselect.ts). A newer copy replaces the pending clear.
+ */
+export function clearLater(text: string, clearSeconds: number, onNote: (msg: string) => void) {
   window.clearTimeout(pending)
   if (clearSeconds <= 0) return
   pending = window.setTimeout(async () => {

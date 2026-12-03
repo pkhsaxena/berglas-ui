@@ -129,7 +129,7 @@ export function Value({ value, onCopy, persistent = false, against = null }: Pro
       )}
       {mode === 'env' && env ? (
         <div className="tablewrap">
-          <table>
+          <table data-env-copy>
             <thead>
               <tr>
                 <th>Key</th>

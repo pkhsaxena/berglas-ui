@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { onAuditError, type Ref } from '../../core/api'
 import { copySecret } from '../../core/clipboard'
+import { useEnvRowsCopy } from '../../core/hooks/useEnvRowsCopy'
 import { useApp } from '../../core/hooks/useApp'
 import { useDrift } from '../../core/hooks/useDrift'
 import { usePalette } from '../../core/hooks/usePalette'
@@ -206,6 +207,8 @@ export default function App() {
   }, [app.identityRev])
   const list = useSecretList(active, session.kind === 'ready', listRev, app.identityRev)
   const { pinned, pin, unpin, setPinnedValue, clearPinnedValue } = usePinned()
+  // ⌘C over rows of a revealed .env table: KEY=value lines, cleared like any copy
+  useEnvRowsCopy(app.settings.clipboardClearSeconds, setToast)
   const copyText = async (text: string) => {
     try {
       await copySecret(text, app.settings.clipboardClearSeconds, setToast)
