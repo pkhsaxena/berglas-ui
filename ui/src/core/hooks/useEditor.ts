@@ -226,6 +226,7 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
 
   /** keys the loaded version has; any other key in the draft is new (added, copied from the pin, or renamed) */
   const loadedValues = loaded ? pairValues(loaded.text) : new Map<string, string>()
+  const draftKeys = new Set(pairKeys(draft))
 
   /** the draft is exactly the loaded value */
   const unchanged = !!loaded && draft === loaded.text
@@ -328,9 +329,9 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
     resave: () => review(true),
     unchanged,
     /** keys added during this edit that the draft still has, sorted by key */
-    addedKeys: added.filter((k) => pairKeys(draft).includes(k)).sort(compareKeys),
+    addedKeys: added.filter((k) => draftKeys.has(k)).sort(compareKeys),
     /** keys the loaded version has that the draft no longer does, sorted by key, with the value they had */
-    removedKeys: [...loadedValues].filter(([k]) => !pairKeys(draft).includes(k)).map(([key, value]) => ({ key, value })).sort((a, b) => compareKeys(a.key, b.key)),
+    removedKeys: [...loadedValues].filter(([k]) => !draftKeys.has(k)).map(([key, value]) => ({ key, value })).sort((a, b) => compareKeys(a.key, b.key)),
     /** whether a key in the draft is not in the loaded version */
     isNewKey: (key: string) => !!loaded && !loadedValues.has(key),
     /** whether a key the loaded version has now holds a different value (typed, pasted or copied from the pin) */
