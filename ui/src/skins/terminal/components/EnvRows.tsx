@@ -24,7 +24,7 @@ type Props = {
 const note = (raw: string, cols: number, key: string, cls = 'muted') => (
   <tr key={key}>
     <td colSpan={cols} className={cls}>
-      {raw}
+      <span className="sel">{raw}</span>
     </td>
   </tr>
 )

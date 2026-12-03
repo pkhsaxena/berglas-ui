@@ -182,7 +182,9 @@ export function MatrixPane({ source, matrix: unsorted, selected, onSelect, sort,
             <tbody>
               {matrix.rows.map((r) => (
                 <tr key={r.key} className={r.cells.some((c) => c?.name === selected) ? 'active' : undefined}>
-                  <td className="t-keyword">{r.key}</td>
+                  <td className="t-keyword">
+                    <span className="sel">{r.key}</span>
+                  </td>
                   {r.cells.map((c, i) =>
                     c ? (
                       <td key={i}>

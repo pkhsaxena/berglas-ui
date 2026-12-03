@@ -155,7 +155,7 @@ export function Value({ value, onCopy, persistent = false, against = null }: Pro
                     <KeyText k={l.key} />
                   </td>
                   <td className="t-string env-val">
-                    {l.value}
+                    <span className="sel">{l.value}</span>
                   </td>
                   {vs && <td style={{ whiteSpace: 'nowrap' }}>{pinMark(vs.byKey.get(l.key))}</td>}
                   <td>

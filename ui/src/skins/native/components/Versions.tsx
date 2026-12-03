@@ -76,10 +76,12 @@ export function Versions({ base, versions, versionsError, shown, onView, titleTa
                     return (
                       <tr key={id} className={active ? 'active' : undefined}>
                         <td className="mono">
-                          {id} {i === 0 && <span className="badge good">latest</span>}
+                          <span className="sel">{id}</span> {i === 0 && <span className="badge good">latest</span>}
                         </td>
                         <td>
-                          {stamp(v.updatedAt)} <span className="muted small">· {ago(v.updatedAt)}</span>
+                          <span className="sel">
+                            {stamp(v.updatedAt)} <span className="muted small">· {ago(v.updatedAt)}</span>
+                          </span>
                         </td>
                         {d.canDiff && (
                           <td style={{ whiteSpace: 'nowrap' }}>

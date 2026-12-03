@@ -523,3 +523,21 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 a.about-link { display: inline-flex; align-items: center; gap: 6px; color: var(--n-accent); text-decoration: none; font-family: var(--mono); font-size: 12.5px; }
 a.about-link:hover, a.about-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 a.about-link .github-mark { flex: none; color: var(--n-fg); }
+
+/* WebKit (Safari, the mac app) paints a selection out to the edges of every
+   table cell it crosses, so a drag lit up whole rows. Cells aren't selectable;
+   their text is, in a box only as wide as the text. Labels, headers, badges and
+   buttons stay out of selections. */
+td { -webkit-user-select: none; user-select: none; }
+td .sel, td .k, td textarea, td input { -webkit-user-select: text; user-select: text; }
+td .sel { display: inline-block; max-width: 100%; vertical-align: top; }
+th, .badge, button, .kv > :first-child { -webkit-user-select: none; user-select: none; }
+/* the toolbar, side bar, pane headers and footer are controls, not text to
+   copy: a drag starting there ran on across every pane and painted the filter
+   box as one block. The open secret's name in a header stays selectable. */
+.toolbar, .left, .pane-head, .credit-bar { -webkit-user-select: none; user-select: none; }
+.pane-head .mono { -webkit-user-select: text; user-select: text; }
+/* a one-line field (filters, search) inside a selection was painted as one
+   solid block; typing and selecting inside it still work (fields in table
+   cells, like the editor's, keep the td rule above) */
+input { -webkit-user-select: none; user-select: none; }

@@ -23,7 +23,9 @@ type Props = {
 
 const note = (raw: string, cols: number, key: string, head = false) => (
   <tr key={key} className={head ? 'note section-head' : 'note'}>
-    <td colSpan={cols}>{raw}</td>
+    <td colSpan={cols}>
+      <span className="sel">{raw}</span>
+    </td>
   </tr>
 )
 

@@ -78,7 +78,9 @@ export function DiffView({ diff }: { diff: Diff }) {
                       <td className="muted env-key">
                         <KeyText k={c.key} />
                       </td>
-                      <td className="muted">{c.value}</td>
+                      <td className="muted">
+                        <span className="sel">{c.value}</span>
+                      </td>
                     </tr>
                   )
                 ) : (
@@ -93,19 +95,21 @@ export function DiffView({ diff }: { diff: Diff }) {
                       <KeyText k={c.key} />
                     </td>
                     <td>
-                      {c.kind === 'added' && <span className="t-function">{c.after}</span>}
-                      {c.kind === 'removed' && <span className="t-error">{c.before}</span>}
-                      {c.kind === 'changed' && !c.quotesOnly && (
-                        <>
-                          <span className="t-error">{c.before}</span> <span className="muted">→</span>{' '}
-                          <span className="t-function">{c.after}</span>
-                        </>
-                      )}
-                      {c.kind === 'changed' && c.quotesOnly && (
-                        <span className="muted">
-                          {c.before} → {c.after} <span className="t-keyword">quotes only</span>
-                        </span>
-                      )}
+                      <span className="sel">
+                        {c.kind === 'added' && <span className="t-function">{c.after}</span>}
+                        {c.kind === 'removed' && <span className="t-error">{c.before}</span>}
+                        {c.kind === 'changed' && !c.quotesOnly && (
+                          <>
+                            <span className="t-error">{c.before}</span> <span className="muted">→</span>{' '}
+                            <span className="t-function">{c.after}</span>
+                          </>
+                        )}
+                        {c.kind === 'changed' && c.quotesOnly && (
+                          <span className="muted">
+                            {c.before} → {c.after} <span className="t-keyword">quotes only</span>
+                          </span>
+                        )}
+                      </span>
                     </td>
                   </tr>
                 ),

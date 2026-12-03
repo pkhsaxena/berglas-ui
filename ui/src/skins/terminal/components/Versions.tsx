@@ -82,9 +82,11 @@ export function Versions({ base, versions, versionsError, shown, onView, titleTa
                       <tr key={id} className={active ? 'active' : undefined}>
                         <td className="t-prompt">{active ? '▶' : ''}</td>
                         <td className="t-number">
-                          {id} {i === 0 && <span className="muted">(latest)</span>}
+                          <span className="sel">{id}</span> {i === 0 && <span className="muted">(latest)</span>}
                         </td>
-                        <td className="muted">{stamp(v.updatedAt)}</td>
+                        <td className="muted">
+                          <span className="sel">{stamp(v.updatedAt)}</span>
+                        </td>
                         {d.canDiff && (
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <button className="flag" aria-pressed={d.fromId === id} aria-label={`diff from ${id}`} onClick={() => d.pick('from', id)}>

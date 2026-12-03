@@ -71,7 +71,9 @@ export function DiffView({ diff }: { diff: Diff }) {
                       <td className="env-key muted">
                         <KeyText k={c.key} />
                       </td>
-                      <td className="env-val muted">{c.value}</td>
+                      <td className="env-val muted">
+                        <span className="sel">{c.value}</span>
+                      </td>
                     </tr>
                   )
                 ) : (
@@ -86,18 +88,20 @@ export function DiffView({ diff }: { diff: Diff }) {
                       <KeyText k={c.key} />
                     </td>
                     <td className="env-val">
-                      {c.kind === 'added' && <span className="good-text">{c.after}</span>}
-                      {c.kind === 'removed' && <span className="bad-text">{c.before}</span>}
-                      {c.kind === 'changed' && !c.quotesOnly && (
-                        <>
-                          <span className="bad-text">{c.before}</span> <span className="muted">→</span> <span className="good-text">{c.after}</span>
-                        </>
-                      )}
-                      {c.kind === 'changed' && c.quotesOnly && (
-                        <span className="muted">
-                          {c.before} → {c.after} <span className="warn-text">quotes only</span>
-                        </span>
-                      )}
+                      <span className="sel">
+                        {c.kind === 'added' && <span className="good-text">{c.after}</span>}
+                        {c.kind === 'removed' && <span className="bad-text">{c.before}</span>}
+                        {c.kind === 'changed' && !c.quotesOnly && (
+                          <>
+                            <span className="bad-text">{c.before}</span> <span className="muted">→</span> <span className="good-text">{c.after}</span>
+                          </>
+                        )}
+                        {c.kind === 'changed' && c.quotesOnly && (
+                          <span className="muted">
+                            {c.before} → {c.after} <span className="warn-text">quotes only</span>
+                          </span>
+                        )}
+                      </span>
                     </td>
                   </tr>
                 ),
