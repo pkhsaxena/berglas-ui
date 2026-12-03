@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { insertKeyAfter, insertLine, looksLikeEnv, parseEnv, pastedPairs, removeKey, removeLine, renameLine, setKey, setLineValue } from './envfile'
+import { insertKeyAfter, insertLine, looksLikeEnv, parseEnv, pastedPairs, removeKey, removeLine, renameLine, restoreLine, setKey, setLineValue } from './envfile'
 
 const text = '# header\nexport A = 1\nB=2\r\n\nC=three\n'
 
@@ -143,4 +143,30 @@ test('insertLine puts a line back exactly as written, keeping the file around it
   expect(insertLine(t, 1, 'export B="two words"\r')).toBe('A=1\r\nexport B="two words"\r\nC=3\r\n')
   expect(insertLine('B=2\n', 0, 'A=1')).toBe('A=1\nB=2\n')
   expect(() => insertLine('A=1\n', 5, 'B=2')).toThrow()
+})
+
+describe('restoreLine puts a removed key back as the loaded version wrote it', () => {
+  const was = '# db\nexport A=1\nB = "two"\n\n# app\nC=3\n'
+  test('after the nearest key above it that is still there', () => {
+    expect(restoreLine(was, '# db\nexport A=1\n\n# app\nC=3\n', 'B')).toBe('# db\nexport A=1\nB = "two"\n\n# app\nC=3\n')
+  })
+  test('else before the nearest one below it', () => {
+    expect(restoreLine(was, '# db\n\n# app\nC=3\n', 'A')).toBe('# db\n\n# app\nexport A=1\nC=3\n')
+  })
+  test('else at the end, keeping the line as written (export, spacing)', () => {
+    expect(restoreLine('export TOKEN = abc\n', '', 'TOKEN')).toBe('export TOKEN = abc\n')
+    expect(restoreLine('export TOKEN=abc\n', '# notes\n', 'TOKEN')).toBe('# notes\nexport TOKEN=abc\n')
+    expect(restoreLine('export TOKEN=abc\n', 'X=1', 'TOKEN')).toBe('X=1\nexport TOKEN=abc')
+  })
+  test('a multi-line value comes back whole', () => {
+    const pem = 'KEY="-----BEGIN-----\nabc\n-----END-----"\nZ=1\n'
+    expect(restoreLine(pem, 'Z=1\n', 'KEY')).toBe(pem)
+  })
+  test('matches \\r\\n line endings', () => {
+    expect(restoreLine('A=1\r\nB=2\r\n', 'A=1\r\n', 'B')).toBe('A=1\r\nB=2\r\n')
+  })
+  test('nothing to do when the key is there or never was', () => {
+    expect(restoreLine(was, 'B=9\n', 'B')).toBe('B=9\n')
+    expect(restoreLine(was, 'C=3\n', 'NOPE')).toBe('C=3\n')
+  })
 })

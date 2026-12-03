@@ -3,7 +3,7 @@ import { api, ApiError, encodeText, type Ref, type Secret, versionOf } from '../
 import { type Diff, diffValues, reapplyEnv, reapplyLosses } from '../diff'
 import { lintEnv } from '../envlint'
 import { compareKeys } from '../envsort'
-import { insertKeyAfter, insertLine, isValidKey, looksLikeEnv, parseEnv, pastedPairs, removeLine, renameLine, setKey, setLineValue } from '../envfile'
+import { insertKeyAfter, isValidKey, looksLikeEnv, parseEnv, pastedPairs, removeLine, renameLine, restoreLine, setKey, setLineValue } from '../envfile'
 import { errText } from './useApp'
 import { readValue } from './useSecret'
 
@@ -180,25 +180,9 @@ export function useEditor(base: Ref, onSaved: (s: Secret) => void, latestId?: st
       setAdded((a) => [...a.filter((x) => !fresh.includes(x)), ...fresh])
       return true
     },
-    /**
-     * Puts a key removed during this edit back as the loaded version wrote
-     * it: after the nearest key above it that the draft still has, else
-     * before the nearest one below it, else at the end.
-     */
+    /** Puts a key removed during this edit back as the loaded version wrote it (envfile restoreLine). */
     restoreKey: (key: string) => {
-      if (!loaded || pairKeys(draft).includes(key)) return
-      const was = parseEnv(loaded.text)
-      const i = was.findLastIndex((l) => l.kind === 'pair' && l.key === key)
-      const line = was[i]
-      if (line?.kind !== 'pair') return
-      const now = parseEnv(draft)
-      const lineOf = (k: string) => now.findLastIndex((l) => l.kind === 'pair' && l.key === k)
-      const at = was.map((l) => (l.kind === 'pair' ? lineOf(l.key) : -1))
-      const above = at.slice(0, i).filter((n) => n >= 0).at(-1)
-      const below = at.slice(i + 1).find((n) => n >= 0)
-      if (above !== undefined) tryEdit(() => insertLine(draft, above + 1, line.raw))
-      else if (below !== undefined) tryEdit(() => insertLine(draft, below, line.raw))
-      else tryEdit(() => setKey(draft, key, line.value))
+      if (loaded) tryEdit(() => restoreLine(loaded.text, draft, key))
     },
     /**
      * Pasted text that is KEY=value lines (see envfile pastedPairs) sets

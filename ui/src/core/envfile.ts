@@ -196,6 +196,29 @@ export function insertKeyAfter(text: string, i: number, key: string, value: stri
   })
 }
 
+/**
+ * Puts KEY back into `now` as `was` (the loaded version) wrote it: its
+ * original line, after the nearest key above it that `now` still has, else
+ * before the nearest one below it, else at the end. Returns `now` unchanged
+ * when it already sets KEY or `was` never did.
+ */
+export function restoreLine(was: string, now: string, key: string): string {
+  const before = parseEnv(was)
+  const i = before.findLastIndex((l) => l.kind === 'pair' && l.key === key)
+  const after = parseEnv(now)
+  if (i < 0 || after.some((l) => l.kind === 'pair' && l.key === key)) return now
+  // each key's last line in `now`
+  const at = new Map(after.flatMap((l, n) => (l.kind === 'pair' ? [[l.key, n] as const] : [])))
+  const pos = (l: EnvLine) => (l.kind === 'pair' ? at.get(l.key) : undefined)
+  const above = before.slice(0, i).map(pos).filter((n) => n !== undefined).at(-1)
+  const below = before.slice(i + 1).map(pos).find((n) => n !== undefined)
+  // the end: before the empty line a final line break leaves
+  const end = after.length - (after.at(-1)?.raw === '' ? 1 : 0)
+  // parsed lines lose their final \r: give it back where `now` ends its lines with \r\n
+  const cr = now.includes('\r\n') ? '\r' : ''
+  return insertLine(now, above !== undefined ? above + 1 : (below ?? end), before[i].raw + cr)
+}
+
 /** Puts a line back exactly as written (e.g. a removed key's original line) so it becomes line `at`. */
 export function insertLine(text: string, at: number, raw: string): string {
   return rewrite(text, (lines) => {
