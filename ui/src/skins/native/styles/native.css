@@ -296,6 +296,13 @@ tr.env-new > td:first-child { box-shadow: inset 3px 0 var(--n-good); }
 tr.env-changed > td { background: color-mix(in srgb, var(--n-warn) 9%, transparent); }
 tr.env-changed > td:first-child { box-shadow: inset 3px 0 var(--n-warn); }
 .changed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-warn); }
+/* keys removed during an edit, listed under Updates until saved or restored */
+tr.env-removed > td { background: color-mix(in srgb, var(--n-bad) 8%, transparent); }
+tr.env-removed > td:first-child { box-shadow: inset 3px 0 var(--n-bad); }
+tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; line-height: 1.5; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
+tr.env-removed .k, td.removed-val { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--n-bad) 60%, transparent); }
+td.removed-val { color: var(--n-muted); }
+.removed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-bad); }
 .paste-note { margin-bottom: 8px; }
 /* KEY=value outside the table (only in pinned), coloured like the table */
 .env-pair { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }

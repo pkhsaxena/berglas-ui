@@ -168,8 +168,9 @@ The **Versions** tab lists every saved version, newest first.
 2. Change what you need. For `.env` secrets you can edit values one by one, rename a key (click
    its name, type, press Enter; Esc puts it back), **Remove** a key, or **Add key** (into a
    section of your choice). Keys that weren't in the secret before are tinted and tagged
-   **new**; keys whose value you changed are tagged **changed**. The ones you add are listed last, under **New keys**, in A–Z order, so you can
-   find them (saving still puts each one where you chose). Long values wrap onto up to three
+   **new**; keys whose value you changed are tagged **changed**. The ones you add are listed last, under **Updates**, in A–Z order, so you can
+   find them (saving still puts each one where you chose); keys you remove are listed there too,
+   struck through, with **Restore** to put one back where it was. Long values wrap onto up to three
    lines instead of being cut off, and scroll inside their box beyond that; long key names wrap
    too, so they never squeeze the value column. Switch to **Raw** to edit the text directly.
    - **Paste `.env` lines** (say from a `.env.example`) anywhere in the table to add those keys

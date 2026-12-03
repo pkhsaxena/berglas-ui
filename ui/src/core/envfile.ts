@@ -196,6 +196,15 @@ export function insertKeyAfter(text: string, i: number, key: string, value: stri
   })
 }
 
+/** Puts a line back exactly as written (e.g. a removed key's original line) so it becomes line `at`. */
+export function insertLine(text: string, at: number, raw: string): string {
+  return rewrite(text, (lines) => {
+    if (at < 0 || at > lines.length) throw new Error(`no line ${at + 1}`)
+    lines.splice(at, 0, raw)
+    return lines
+  })
+}
+
 /**
  * The KEY=value pairs in pasted text, to set as keys in the editor; null when
  * the text should paste as plain text. Pasted into a value it takes two or

@@ -16,6 +16,7 @@ import { EnvWarnings } from './EnvWarnings'
 import { EnvRows, OrderToggle } from './EnvRows'
 import { PaneTitle } from './PaneTitle'
 import { Select } from './Select'
+import { KeyText } from './KeyText'
 
 // a value, wrapping onto more lines as it grows instead of being cut off; Shift+Enter adds a line break (see useValueField)
 function ValueField({ label, value, onChange, onEnter, placeholder }: { label: string; value: string; onChange: (v: string) => void; onEnter?: () => void; placeholder?: string }) {
@@ -199,6 +200,27 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
                       text={ed.draft}
                       order={envOrder}
                       tail={ed.addedKeys}
+                      gone={ed.removedKeys.map((r) => (
+                        <tr key={`gone-${r.key}`} className="env-removed">
+                          <td className="t-keyword env-key">
+                            <span className="key-edit">
+                              <KeyText k={r.key} />
+                              <span className="removed-badge" title="not in the draft: saving deletes it">
+                                # removed
+                              </span>
+                            </span>
+                          </td>
+                          <td className="env-val removed-val">
+                            <span className="sel">{r.value}</span>
+                          </td>
+                          {vs && <td />}
+                          <td>
+                            <button className="link" onClick={() => ed.edits.restoreKey(r.key)} aria-label={`restore ${r.key}`} title="put it back where it was">
+                              restore
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                       cols={vs ? 4 : 3}
                       renderPair={(l, i) => (
                         <tr key={i} className={markOf(l.key, l.value) ? `env-${markOf(l.key, l.value)}` : undefined}>

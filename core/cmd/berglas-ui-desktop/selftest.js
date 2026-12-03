@@ -634,9 +634,10 @@
       const secOpts = sec ? await optionsOf(sec) : []
       if (secOpts.length > 1) await choose(field('section for the new key'), secOpts[1].value)
       await press(['add key'])
-      // the added key leaves its section in the table and is listed last, under New keys
+      // the added key leaves its section in the table and is listed last, under Updates, followed by the removed key
       const rows = [...document.querySelectorAll('.right tbody tr')]
-      const addedLast = rows.at(-1)?.querySelector('textarea.key-input')?.value === 'SELFTEST_FLAG' && norm(rows.at(-2)?.textContent) === (norm(rows.at(-2)?.textContent).startsWith('#') ? '# new keys' : 'new keys')
+      const head = rows.findIndex((r) => ['updates', '# updates'].includes(norm(r.textContent)))
+      const addedLast = head >= 0 && rows[head + 1]?.querySelector('textarea.key-input')?.value === 'SELFTEST_FLAG' && rows[head + 2]?.classList.contains('env-removed') && norm(rows[head + 2].textContent).includes('webhook_secret') && !!field('restore WEBHOOK_SECRET') && rows.length === head + 3
       await press(['review changes'])
       await press(['save*'])
       await idle()

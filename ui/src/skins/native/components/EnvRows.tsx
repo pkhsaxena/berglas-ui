@@ -15,8 +15,10 @@ type Props = {
   renderPair: (line: Pair, index: number) => ReactNode
   /** when set, only matching pairs show, under their section headings */
   match?: (line: Pair) => boolean
-  /** keys left out of their place and listed last, in this order, under a New keys heading (the editor's keys added during an edit) */
+  /** keys left out of their place and listed last, in this order, under an Updates heading (the editor's keys added during an edit) */
   tail?: string[]
+  /** rows listed under Updates after the tail (the editor's keys removed during an edit) */
+  gone?: ReactNode[]
 }
 
 const note = (raw: string, cols: number, key: string, head = false) => (
@@ -26,7 +28,7 @@ const note = (raw: string, cols: number, key: string, head = false) => (
 )
 
 /** The rows of a .env table, sorted by section and key or in file order. */
-export function EnvRows({ text, order, cols, renderPair, match, tail }: Props) {
+export function EnvRows({ text, order, cols, renderPair, match, tail, gone }: Props) {
   const last = new Set(tail ?? [])
   const placed = (l: Pair) => !last.has(l.key) && (!match || match(l))
   // the tail: each key's last line, in the order given
@@ -36,7 +38,8 @@ export function EnvRows({ text, order, cols, renderPair, match, tail }: Props) {
     const l = lines[i]
     return i >= 0 && l.kind === 'pair' && (!match || match(l)) ? [renderPair(l, i)] : []
   })
-  const tailBlock = tailRows.length ? [note('New keys', cols, 'tail-head', true), ...tailRows] : []
+  const updates = [...tailRows, ...(gone ?? [])]
+  const tailBlock = updates.length ? [note('Updates', cols, 'tail-head', true), ...updates] : []
   if (order === 'file') {
     return (
       <tbody>

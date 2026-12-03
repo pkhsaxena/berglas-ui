@@ -9,7 +9,7 @@ import { useKeyInput } from '../../../core/hooks/useKeyInput'
 import { useValueField } from '../../../core/hooks/useValueField'
 import type { Pinned } from '../../../core/hooks/usePinned'
 import { CONFIRM_WORD, typedConfirm, protectedFor, readOnlyFor, useSettings } from '../../../core/settings'
-import { ConfirmName, EnvBadge, EnvBanner, EnvPair, ErrorText, PaneHead } from './bits'
+import { ConfirmName, EnvBadge, EnvBanner, EnvPair, ErrorText, KeyText, PaneHead } from './bits'
 import { DiffView } from './DiffView'
 import { EnvWarnings } from './EnvWarnings'
 import { EnvRows, OrderToggle } from './EnvRows'
@@ -199,6 +199,27 @@ export function Editor({ base, ed, pinned, titleTabs, tone }: Props) {
                       text={ed.draft}
                       order={envOrder}
                       tail={ed.addedKeys}
+                      gone={ed.removedKeys.map((r) => (
+                        <tr key={`gone-${r.key}`} className="env-removed">
+                          <td className="env-key">
+                            <span className="key-edit">
+                              <KeyText k={r.key} />
+                              <span className="removed-badge" title="not in the draft: saving deletes it">
+                                removed
+                              </span>
+                            </span>
+                          </td>
+                          <td className="env-val removed-val">
+                            <span className="sel">{r.value}</span>
+                          </td>
+                          {vs && <td />}
+                          <td>
+                            <button className="link" onClick={() => ed.edits.restoreKey(r.key)} aria-label={`restore ${r.key}`} title="put it back where it was">
+                              Restore
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                       cols={vs ? 4 : 3}
                       renderPair={(l, i) => (
                         <tr key={i} className={markOf(l.key, l.value) ? `env-${markOf(l.key, l.value)}` : undefined}>

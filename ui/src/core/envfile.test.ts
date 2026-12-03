@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { insertKeyAfter, looksLikeEnv, parseEnv, pastedPairs, removeKey, removeLine, renameLine, setKey, setLineValue } from './envfile'
+import { insertKeyAfter, insertLine, looksLikeEnv, parseEnv, pastedPairs, removeKey, removeLine, renameLine, setKey, setLineValue } from './envfile'
 
 const text = '# header\nexport A = 1\nB=2\r\n\nC=three\n'
 
@@ -136,4 +136,11 @@ test('a multi-line value ending in \\ goes in single quotes', () => {
   expect(parseEnv(setKey('', 'K', 'a\nb\\'))[0]).toMatchObject({ kind: 'pair', key: 'K', value: "'a\nb\\'" })
   // a line that looks like another key is still refused, with that reason
   expect(() => setKey('', 'K', 'a\nB=2')).toThrow(/looks like another KEY=value/)
+})
+
+test('insertLine puts a line back exactly as written, keeping the file around it', () => {
+  const t = 'A=1\r\nC=3\r\n'
+  expect(insertLine(t, 1, 'export B="two words"\r')).toBe('A=1\r\nexport B="two words"\r\nC=3\r\n')
+  expect(insertLine('B=2\n', 0, 'A=1')).toBe('A=1\nB=2\n')
+  expect(() => insertLine('A=1\n', 5, 'B=2')).toThrow()
 })

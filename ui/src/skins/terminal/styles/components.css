@@ -223,6 +223,13 @@ tr.env-new > td:first-child { box-shadow: inset 2px 0 var(--t-function); }
 tr.env-changed > td { background: color-mix(in srgb, var(--t-number) 12%, transparent); }
 tr.env-changed > td:first-child { box-shadow: inset 2px 0 var(--t-number); }
 .changed-badge { color: var(--t-number); white-space: nowrap; }
+/* keys removed during an edit, listed under # updates until saved or restored */
+tr.env-removed > td { background: color-mix(in srgb, var(--t-error) 10%, transparent); }
+tr.env-removed > td:first-child { box-shadow: inset 2px 0 var(--t-error); }
+tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; line-height: 1.5; max-width: min(28ch, 40cqi); overflow-wrap: anywhere; }
+tr.env-removed .k, td.removed-val { text-decoration: line-through; }
+td.removed-val { color: var(--t-comment); }
+.removed-badge { color: var(--t-error); white-space: nowrap; }
 .paste-note { margin-bottom: 6px; }
 /* only in pinned, in the editor: KEY=value on the left (wrapping when long), its Add on the right; Add all over that column */
 .pin-missing-head { margin: 0; justify-content: space-between; }
