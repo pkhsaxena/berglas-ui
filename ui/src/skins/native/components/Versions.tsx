@@ -39,6 +39,7 @@ export function Versions({ base, versions, versionsError, shown, onView, titleTa
       <PaneHead
         title={d.result ? `Diff #${versionOf(d.result.from)} → #${versionOf(d.result.to)}` : 'Versions'}
         tabs={titleTabs}
+        name={base.name}
         wideTabs={wideTabs}
         actions={
           d.result ? (

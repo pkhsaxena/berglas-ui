@@ -1,12 +1,20 @@
 import { Fragment, type ReactNode } from 'react'
 import type { EnvTone } from '../../../core/envtone'
 
-/** A pane's header: `tabs` at normal width, `wideTabs` zoomed out, else the title. */
-export function PaneHead({ title, tabs, wideTabs, actions }: { title: ReactNode; tabs?: ReactNode; wideTabs?: ReactNode; actions?: ReactNode }) {
+/**
+ * A pane's header. At normal width `tabs` take the title's place; `name` (the
+ * open secret's) then shows beside them, so it stays on screen.
+ */
+export function PaneHead({ title, tabs, wideTabs, actions, name }: { title: ReactNode; tabs?: ReactNode; wideTabs?: ReactNode; actions?: ReactNode; name?: string }) {
   const cls = ['pane-head', tabs && 'has-tabs', wideTabs && 'has-wide-tabs'].filter(Boolean).join(' ')
   return (
     <div className={cls}>
       {tabs && <span className="head-tabs">{tabs}</span>}
+      {tabs && name && (
+        <h2 className="head-name mono" title={name}>
+          {name}
+        </h2>
+      )}
       {wideTabs && <span className="head-wide-tabs">{wideTabs}</span>}
       <h2 className="head-title">{title}</h2>
       {actions && (

@@ -124,6 +124,7 @@ export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDir
         <EnvBanner tone={tone} isProtected={isProtected} readOnly={readOnly} />
         <PaneHead
           tabs={showVersions ? undefined : titleTabs}
+          name={base.name}
           title={<span className="mono">{base.name}</span>}
           actions={
             <>

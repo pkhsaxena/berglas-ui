@@ -71,6 +71,7 @@ export function Editor({ base, ed, pinned, titleTabs, tone }: Props) {
       <EnvBanner tone={tone} isProtected={isProtected} readOnly={readOnly} />
       <PaneHead
         tabs={titleTabs}
+        name={base.name}
         title={
           <>
             Edit · <span className="mono">{base.name}</span>

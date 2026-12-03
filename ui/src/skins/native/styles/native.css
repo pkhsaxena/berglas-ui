@@ -172,6 +172,11 @@ main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: colum
 .pane-head h2 { margin: 0; font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-head .head-wide-tabs { display: none; }
 .pane-head.has-tabs .head-title { display: none; }
+/* the open secret's name beside the tabs, at normal width (zoomed out the title shows it) */
+.pane-head:has(.head-name) { container-type: inline-size; }
+.pane-head h2.head-name { flex: 999 1 auto; }
+/* a narrow pane: the tabs and buttons keep the first line, the name takes its own */
+@container (max-width: 760px) { .pane-head h2.head-name { order: 1; flex-basis: 100%; } }
 .pane > .body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .left .pane { background: transparent; border: 0; box-shadow: none; border-radius: 0; }
 .left .pane-head { border-bottom: 0; padding: 4px 8px; min-height: 0; }
@@ -186,7 +191,7 @@ main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: colum
   .layout { grid-template-columns: minmax(280px, 1fr) minmax(0, 3.4fr); }
   .layout.has-side { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.5fr) minmax(0, 3.4fr); grid-template-areas: "left side main"; }
   .layout > .side-col { display: grid; }
-  .pane-head.has-tabs .head-tabs { display: none; }
+  .pane-head.has-tabs .head-tabs, .pane-head .head-name { display: none; }
   .pane-head.has-tabs .head-title { display: inline; }
   .pane-head.has-wide-tabs .head-wide-tabs { display: inline-flex; }
   .pane-head.has-wide-tabs .head-title { display: none; }
