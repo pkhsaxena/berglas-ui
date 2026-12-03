@@ -256,7 +256,7 @@ ul.grouped .rowbtn { padding-left: 8px; }
 /* a name and how long ago it changed: the name takes the spare width and wraps first; the time keeps at least 12ch and otherwise its full width, on one line */
 .kv.when { grid-template-columns: minmax(min(10ch, 40%), 1fr) minmax(12ch, max-content); }
 .kv.when > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.kv.when > :first-child .link { text-align: left; overflow-wrap: anywhere; }
+.kv.when > :first-child .link { text-align: left; }
 .kv.when > :last-child { text-align: right; overflow-wrap: normal; }
 .kv > :first-child { color: var(--n-muted); font-size: 12px; }
 .kv > :last-child { overflow-wrap: anywhere; min-width: 0; color: var(--n-fg); font-weight: 500; }
@@ -266,7 +266,7 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: var(--n-muted); background: var(--n-surface-2); padding: 6px 10px; font-size: 12px; white-space: nowrap; }
 td { padding: 6px 10px; border-top: 1px solid var(--n-line); vertical-align: top; }
 td.env-key { width: 1%; font-family: var(--mono); font-size: 12.5px; color: var(--n-key); font-weight: 600; }
-td.env-key > .k { display: inline-block; width: max-content; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
+td.env-key .k { display: inline-block; width: max-content; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
 td.env-val { font-family: var(--mono); font-size: 12.5px; color: var(--n-fg); overflow-wrap: anywhere; white-space: pre-wrap; }
 tr.note td { font-family: var(--mono); font-size: 12px; color: var(--n-muted); background: color-mix(in srgb, var(--n-surface-2) 60%, transparent); }
 tr.note.section-head td { color: var(--n-section); font-weight: 700; font-family: var(--sans); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
@@ -298,21 +298,22 @@ textarea.value-field { display: block; width: 100%; resize: none; overflow-y: au
 /* the editor: key names edit in place; keys the loaded version doesn't have are marked new */
 .key-edit { display: inline-flex; align-items: center; gap: 6px; }
 td.env-key textarea.key-input { display: block; width: auto; min-width: 0; max-width: min(30ch, 42cqi); resize: none; overflow: hidden; padding: 4px 8px; border-radius: 6px; font-family: var(--mono); font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--n-key); white-space: pre-wrap; overflow-wrap: anywhere; }
-/* a long name wraps onto more lines inside its field (useKeyInput) instead of pushing the value column out, as td.env-key > .k caps it when shown */
+/* a long name wraps onto more lines inside its field (useKeyInput) instead of pushing the value column out, as td.env-key .k caps it when shown */
 .key-error { font-family: var(--sans, inherit); font-weight: 400; white-space: normal; max-width: 34ch; margin-top: 2px; }
 tr.env-new > td { background: color-mix(in srgb, var(--n-good) 9%, transparent); }
 tr.env-new > td:first-child { box-shadow: inset 3px 0 var(--n-good); }
 .new-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-good); }
 tr.env-changed > td { background: color-mix(in srgb, var(--n-warn) 9%, transparent); }
 tr.env-changed > td:first-child { box-shadow: inset 3px 0 var(--n-warn); }
-.changed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-warn); }
+.changed-badge, .removed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.changed-badge { color: var(--n-warn); }
 /* keys removed during an edit, listed under Updates until saved or restored */
 tr.env-removed > td { background: color-mix(in srgb, var(--n-bad) 8%, transparent); }
 tr.env-removed > td:first-child { box-shadow: inset 3px 0 var(--n-bad); }
-tr.env-removed .k { display: inline-block; width: max-content; padding: 5px 9px; max-width: min(30ch, 42cqi); overflow-wrap: anywhere; }
+tr.env-removed .k { padding: 5px 9px; }
 tr.env-removed .k, td.removed-val { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--n-bad) 60%, transparent); }
 td.removed-val { color: var(--n-muted); }
-.removed-badge { font-family: var(--sans, inherit); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--n-bad); }
+.removed-badge { color: var(--n-bad); }
 .paste-note { margin-bottom: 8px; }
 /* KEY=value outside the table (only in pinned), coloured like the table */
 .env-pair { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }

@@ -204,7 +204,6 @@ export default function App() {
   }, [app.identityRev])
   const list = useSecretList(active, session.kind === 'ready', listRev, app.identityRev)
   const { pinned, pin, unpin, setPinnedValue, clearPinnedValue } = usePinned()
-  // ⌘C over rows of a revealed .env table: KEY=value lines, cleared like any copy
   useEnvRowsCopy(app.settings.clipboardClearSeconds, setToast)
   const copyText = async (text: string) => {
     try {

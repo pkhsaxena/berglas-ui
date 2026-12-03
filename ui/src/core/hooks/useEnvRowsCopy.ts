@@ -2,11 +2,7 @@ import { useEffect } from 'react'
 import { clearLater } from '../clipboard'
 import { envRowsText } from '../envselect'
 
-/**
- * ⌘C over two or more rows of a revealed .env table copies them as KEY=value
- * lines (see envselect.ts), cleared after clearSeconds like the Copy buttons'
- * copies; `onNote` hears when it is cleared.
- */
+/** Copies a drag across .env rows as KEY=value lines (see envselect.ts), cleared like any copy. */
 export function useEnvRowsCopy(clearSeconds: number, onNote: (msg: string) => void) {
   useEffect(() => {
     const onCopy = (e: ClipboardEvent) => {
