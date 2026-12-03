@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api } from './core/api'
 import { enableDesktop, isDesktop } from './core/desktop'
+import { enableExactTripleClick } from './core/selecttext'
 import { disableTextAssist } from './core/textassist'
 import { skinFor } from './skins/registry'
 
@@ -10,6 +11,7 @@ import { skinFor } from './skins/registry'
 // builds on core/hooks and register it there.
 async function start() {
   disableTextAssist()
+  enableExactTripleClick()
   const [config, desktop] = await Promise.all([api.config().catch(() => null), isDesktop()])
   // config is null when not paired or the core is down: the default skin shows why
   const name = config?.skin
