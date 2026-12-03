@@ -83,3 +83,53 @@ test('uses a swapped-in backend, e.g. the desktop app', async () => {
     setClipboardBackend(null)
   }
 })
+
+// a ⌘C the app takes over (rows of a .env table): a stand-in for the copy event
+const copyEvent = (withData = true) => {
+  const data: Record<string, string> = {}
+  const e = { defaultPrevented: false, preventDefault: () => void (e.defaultPrevented = true), clipboardData: withData ? { setData: (t: string, v: string) => void (data[t] = v) } : null }
+  return { e: e as unknown as ClipboardEvent, data, prevented: () => e.defaultPrevented }
+}
+
+test('a taken-over ⌘C fills the event in the browser, and is cleared later', async () => {
+  const { copyOnEvent } = await import('./clipboard')
+  const { e, data, prevented } = copyEvent()
+  board = 'A=1\nB=2\n' // what the browser puts on the clipboard from the event's data
+  copyOnEvent(e, 'A=1\nB=2\n', 30, () => {})
+  expect(prevented()).toBe(true)
+  expect(data['text/plain']).toBe('A=1\nB=2\n')
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(board).toBe('')
+})
+
+test('a taken-over ⌘C goes through a swapped-in backend, not the event (the desktop app conceals it)', async () => {
+  const calls: string[] = []
+  const { copyOnEvent, setClipboardBackend } = await import('./clipboard')
+  setClipboardBackend({
+    write: async (t) => void calls.push(`write ${t}`),
+    clearIf: async (t) => (calls.push(`clearIf ${t}`), true),
+  })
+  try {
+    const { e, data, prevented } = copyEvent()
+    copyOnEvent(e, 'A=1\n', 30, () => {})
+    expect(prevented()).toBe(true)
+    expect(data).toEqual({}) // nothing reaches the system clipboard through WebKit
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(calls).toEqual(['write A=1\n', 'clearIf A=1\n'])
+  } finally {
+    setClipboardBackend(null)
+  }
+})
+
+test('a taken-over ⌘C that the backend refuses says so', async () => {
+  const { copyOnEvent, setClipboardBackend } = await import('./clipboard')
+  setClipboardBackend({ write: async () => { throw new Error('core down') }, clearIf: async () => false })
+  try {
+    const notes: string[] = []
+    copyOnEvent(copyEvent().e, 'A=1\n', 30, (m) => notes.push(m))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notes).toEqual(["Couldn't copy — core down"])
+  } finally {
+    setClipboardBackend(null)
+  }
+})

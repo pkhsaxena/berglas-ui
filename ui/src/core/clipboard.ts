@@ -34,11 +34,24 @@ export async function copySecret(text: string, clearSeconds: number, onNote: (ms
 }
 
 /**
- * Clears `text` from the clipboard after clearSeconds, if it is still there;
- * for text that reached the clipboard some other way (a ⌘C the app filled in,
- * see envselect.ts). A newer copy replaces the pending clear.
+ * Puts `text` on the clipboard in place of what a ⌘C would have copied (see
+ * envselect.ts), cleared like copySecret. In the browser it fills the event's
+ * own data; with a swapped-in backend (the desktop app, which keeps copies
+ * off clipboard history and on this Mac) it goes through that, like every
+ * other copy. `onNote` hears a failure too.
  */
-export function clearLater(text: string, clearSeconds: number, onNote: (msg: string) => void) {
+export function copyOnEvent(e: ClipboardEvent, text: string, clearSeconds: number, onNote: (msg: string) => void) {
+  e.preventDefault()
+  if (backend === browserClipboard && e.clipboardData) {
+    e.clipboardData.setData('text/plain', text)
+    clearLater(text, clearSeconds, onNote)
+    return
+  }
+  copySecret(text, clearSeconds, onNote).catch((err: unknown) => onNote(`Couldn't copy — ${err instanceof Error ? err.message : String(err)}`))
+}
+
+/** Clears `text` from the clipboard after clearSeconds, if it is still there. A newer copy replaces the pending clear. */
+function clearLater(text: string, clearSeconds: number, onNote: (msg: string) => void) {
   window.clearTimeout(pending)
   if (clearSeconds <= 0) return
   pending = window.setTimeout(async () => {
