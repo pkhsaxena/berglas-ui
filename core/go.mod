@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	cloud.google.com/go/kms v1.37.0
 	cloud.google.com/go/storage v1.71.1
-	github.com/GoogleCloudPlatform/berglas/v2 v2.0.20
+	github.com/GoogleCloudPlatform/berglas/v2 v2.0.21
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/googleapis/gax-go/v2 v2.27.0
