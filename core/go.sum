@@ -26,8 +26,8 @@ cloud.google.com/go/trace v1.17.0 h1:7+RAkTVGq3rmO2G74BdhpP1Bvbk3rFWzGt1MfMfHBt8
 cloud.google.com/go/trace v1.17.0/go.mod h1:GTuZUt8sliPaEYVumjlXAjc4ClYld/nxWBALepV7Mx4=
 git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 h1:N3IGoHHp9pb6mj1cbXbuaSXV/UMKwmbKLf53nQmtqMA=
 git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3/go.mod h1:QtOLZGz8olr4qH2vWK0QH0w0O4T9fEIjMuWpKUsH7nc=
-github.com/GoogleCloudPlatform/berglas/v2 v2.0.20 h1:RPHpXomCF3BRixHerKORnNbVUh89jS59hhnDEgNkuvA=
-github.com/GoogleCloudPlatform/berglas/v2 v2.0.20/go.mod h1:L7KBqWz64HMRGLBC3L2GJf5Hs4FNRT5+KyKoNUM/g20=
+github.com/GoogleCloudPlatform/berglas/v2 v2.0.21 h1:uD7AT9Nqtw1xbDBY9jr8mb1EsGWbt0E7muNTQ5fbztQ=
+github.com/GoogleCloudPlatform/berglas/v2 v2.0.21/go.mod h1:L7KBqWz64HMRGLBC3L2GJf5Hs4FNRT5+KyKoNUM/g20=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.63.0 h1:IRqLaCkFN7i+bo7eZFIITa2HP2aXZQvU0VQBEqgUrDs=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.63.0/go.mod h1:loo9GMOLCTVFwqP+ZAZkXuPzPq3jbauUpmG565+qMNM=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/cloudmock v0.63.0 h1:o6Qfbi7RPeW0R5uhIaHVQ2Sv0KcsYcjA9I/erzqhSpY=
