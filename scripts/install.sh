@@ -43,6 +43,10 @@ Options:
   --open          open the app once it's installed
   -y, --yes       ask nothing: use the defaults, and replace or quit what's installed
   -h, --help      this help
+
+Environment:
+  GOOGLE_APPLICATION_CREDENTIALS  --docker: the Google credentials file to use; when it's not set,
+                                  a terminal asks, and gcloud's login is the default
 EOF
 }
 
@@ -153,7 +157,22 @@ answer() { # read a line from the terminal into ANSWER
   fi
 }
 
-choose() { # choose VAR DEFAULT QUESTION "label|detail"...: a numbered menu
+# key: reads one key from the terminal into KEY, without waiting for Enter
+# (Enter gives ''). As Homebrew's installer does, keys don't send signals
+# meanwhile: Ctrl-C and Ctrl-D arrive as keys, so the terminal is always set
+# back before anything else happens.
+key() {
+  ky_saved=$(stty -g </dev/tty)
+  stty -icanon -isig -echo min 1 time 0 </dev/tty
+  KEY=$(dd bs=1 count=1 2>/dev/null </dev/tty)
+  case $KEY in "$(printf '\033')") # an arrow or other key that sends several bytes: drop the rest
+    stty min 0 time 1 </dev/tty
+    dd bs=16 count=1 >/dev/null 2>&1 </dev/tty ;;
+  esac
+  stty "$ky_saved" </dev/tty
+}
+
+choose() { # choose VAR DEFAULT QUESTION "label|detail"...: a numbered menu, one key picks
   ch_var=$1 ch_def=$2
   printf '\n  %s%s%s\n' "$B" "$3" "$R"
   shift 3
@@ -164,37 +183,143 @@ choose() { # choose VAR DEFAULT QUESTION "label|detail"...: a numbered menu
   done
   while :; do
     printf '  Your selection? %s[%s]%s ' "$D" "$ch_def" "$R"
-    answer
-    ch_a=${ANSWER:-$ch_def}
+    key
+    ch_a=${KEY:-$ch_def}
     case $ch_a in
-      '' | *[!0-9]*) ;;
-      *) if [ "$ch_a" -ge 1 ] && [ "$ch_a" -le "$ch_n" ]; then break; fi ;;
+      [1-9]) if [ "$ch_a" -le "$ch_n" ]; then printf '%s\n' "$ch_a"; break; fi ;;
+      "$(printf '\003')" | "$(printf '\004')") printf '\n'; die "stopped; nothing was changed" ;;
     esac
-    printf '  %sInvalid selection.%s\n' "$Y" "$R"
+    printf '\n  %sInvalid selection.%s\n' "$Y" "$R"
   done
   eval "$ch_var=\$ch_a"
 }
 
-ask() { # ask VAR DEFAULT QUESTION [CHECK]: a line of text, checked by the function CHECK
-  as_var=$1 as_def=$2 as_q=$3 as_check=${4:-}
+# answer_path PROMPT: reads a path into ANSWER, the script doing the editing so
+# Tab can complete it the way shells do: one match is filled in (a folder with
+# its /), several fill in what they all start with, and a Tab that can't fill in
+# more lists them. Backspace, Ctrl-U (clear) and Ctrl-W (back a folder) edit;
+# arrows do nothing. PROMPT is what was printed, to show again under a list.
+# Keys don't send signals meanwhile (see key), so Ctrl-C and Ctrl-D quit here.
+answer_path() {
+  ap_tab=$(printf '\t') ap_esc=$(printf '\033')
+  ap_saved=$(stty -g </dev/tty)
+  stty -icanon -isig -echo min 1 time 0 </dev/tty
+  ANSWER=''
   while :; do
-    if [ -n "$as_def" ]; then printf '  %s %s[%s]%s ' "$as_q" "$D" "$as_def" "$R"; else printf '  %s ' "$as_q"; fi
-    answer
+    ap_k=$(dd bs=1 count=1 2>/dev/null </dev/tty)
+    case $ap_k in
+      '') break ;; # Enter
+      "$ap_tab") complete_path "$1" ;;
+      "$(printf '\177')" | "$(printf '\010')") [ -n "$ANSWER" ] && erase_to "${ANSWER%?}" ;;
+      "$(printf '\025')") erase_to '' ;;
+      "$(printf '\027')") # Ctrl-W: back to the folder before the last one
+        ap_t=${ANSWER%/}
+        case $ap_t in */*) erase_to "${ap_t%/*}/" ;; *) erase_to '' ;; esac ;;
+      "$(printf '\003')" | "$(printf '\004')")
+        stty "$ap_saved" </dev/tty
+        printf '\n'
+        die "stopped; nothing was changed" ;;
+      "$ap_esc") # an arrow or other key that sends several bytes: drop the rest
+        stty min 0 time 1 </dev/tty
+        dd bs=16 count=1 >/dev/null 2>&1 </dev/tty
+        stty min 1 time 0 </dev/tty ;;
+      [[:cntrl:]]) ;;
+      *) ANSWER=$ANSWER$ap_k; printf '%s' "$ap_k" ;;
+    esac
+  done
+  stty "$ap_saved" </dev/tty
+  printf '\n'
+}
+
+erase_to() { # erase_to TEXT: shortens ANSWER to TEXT, a start of it, on screen too
+  et_n=$((${#ANSWER} - ${#1}))
+  while [ "$et_n" -gt 0 ]; do printf '\b \b'; et_n=$((et_n - 1)); done
+  ANSWER=$1
+}
+
+complete_path() { # complete_path PROMPT: Tab in answer_path
+  if [ "$ANSWER" = '~' ]; then ANSWER='~/'; printf '/'; return; fi
+  cp_dir='' cp_base=$ANSWER
+  case $ANSWER in */*) cp_dir=${ANSWER%/*}/ cp_base=${ANSWER##*/} ;; esac
+  cp_pfx=$(expand_home "$cp_dir")
+  # what the matches start with, how many there are, and the longest name
+  cp_n=0 cp_lcp='' cp_w=0
+  for cp_f in "$cp_pfx$cp_base"*; do
+    [ -e "$cp_f" ] || [ -L "$cp_f" ] || continue
+    cp_name=${cp_f#"$cp_pfx"}
+    [ -d "$cp_f" ] && cp_name=$cp_name/
+    cp_n=$((cp_n + 1))
+    [ ${#cp_name} -gt "$cp_w" ] && cp_w=${#cp_name}
+    if [ "$cp_n" -eq 1 ]; then
+      cp_lcp=$cp_name
+    else
+      while [ -n "$cp_lcp" ]; do
+        case $cp_name in "$cp_lcp"*) break ;; esac
+        cp_lcp=${cp_lcp%?}
+      done
+    fi
+  done
+  if [ "$cp_n" -eq 0 ]; then printf '\a'; return; fi
+  if [ ${#cp_lcp} -gt ${#cp_base} ]; then
+    cp_more=${cp_lcp#"$cp_base"}
+    ANSWER=$ANSWER$cp_more
+    printf '%s' "$cp_more"
+    return
+  fi
+  # several, and nothing more to fill in: list them in columns, as shells do
+  cp_cols=$(stty size </dev/tty 2>/dev/null | cut -d' ' -f2)
+  case $cp_cols in '' | *[!0-9]* | 0) cp_cols=80 ;; esac
+  cp_per=$(((cp_cols - 2) / (cp_w + 2)))
+  [ "$cp_per" -ge 1 ] || cp_per=1
+  cp_lines=$(((cp_n + cp_per - 1) / cp_per))
+  if [ "$cp_n" -gt 100 ]; then
+    printf '\n  Show all %d matches (%d lines)? (y/n) ' "$cp_n" "$cp_lines"
+    cp_k=$(dd bs=1 count=1 2>/dev/null </dev/tty)
+    case $cp_k in
+      [yY]) ;;
+      *) printf '\n%s%s' "$1" "$ANSWER"; return ;;
+    esac
+  fi
+  printf '\n'
+  cp_i=0
+  for cp_f in "$cp_pfx$cp_base"*; do
+    [ -e "$cp_f" ] || [ -L "$cp_f" ] || continue
+    cp_name=${cp_f#"$cp_pfx"}
+    [ -d "$cp_f" ] && cp_name=$cp_name/
+    cp_i=$((cp_i + 1))
+    [ $((cp_i % cp_per)) -eq 1 ] || [ "$cp_per" -eq 1 ] && printf '  '
+    if [ $((cp_i % cp_per)) -eq 0 ] || [ "$cp_i" -eq "$cp_n" ]; then
+      printf '%s\n' "$cp_name"
+    else
+      printf "%-$((cp_w + 2))s" "$cp_name"
+    fi
+  done
+  printf '%s%s' "$1" "$ANSWER"
+}
+
+# ask VAR DEFAULT QUESTION [CHECK] [path]: a line of text, checked by the function
+# CHECK; with "path", Tab completes it (answer_path)
+ask() {
+  as_var=$1 as_def=$2 as_q=$3 as_check=${4:-} as_path=${5:-}
+  while :; do
+    if [ -n "$as_def" ]; then as_p=$(printf '  %s %s[%s]%s ' "$as_q" "$D" "$as_def" "$R"); else as_p="  $as_q "; fi
+    printf '%s' "$as_p"
+    if [ -n "$as_path" ]; then answer_path "$as_p"; else answer; fi
     as_a=${ANSWER:-$as_def}
     if [ -n "$as_a" ] && { [ -z "$as_check" ] || $as_check "$as_a"; }; then break; fi
   done
   eval "$as_var=\$as_a"
 }
 
-confirm() { # confirm QUESTION y|n: true on yes; the second argument is the default
-  if [ "$2" = y ]; then cf_hint='(Y/n)'; else cf_hint='(y/N)'; fi
+confirm() { # confirm QUESTION: true on yes. There's no default: Enter alone asks again
   while :; do
-    printf '  %s %s ' "$1" "$cf_hint"
+    printf '  %s (y/n) ' "$1"
     answer
-    case ${ANSWER:-$2} in
+    case $ANSWER in
       [yY] | [yY][eE][sS]) return 0 ;;
       [nN] | [nN][oO]) return 1 ;;
     esac
+    printf '  %sType y or n.%s\n' "$Y" "$R"
   done
 }
 
@@ -391,14 +516,14 @@ pick_app_dest() {
     case $pd_n in
       1) DEST=/Applications ;;
       2) DEST=$HOME/Applications ;;
-      3) ask DEST '' 'Folder:'; DEST=$(expand_home "$DEST") ;;
+      3) ask DEST '' 'Folder:' '' path; DEST=$(expand_home "$DEST") ;;
     esac
   fi
 }
 
 pick_open() {
   if [ -z "$OPEN" ] && [ -n "$ASK" ]; then
-    if confirm "Open berglas-ui when it's installed?" y; then OPEN=1; fi
+    if confirm "Open berglas-ui when it's installed?"; then OPEN=1; fi
   fi
 }
 
@@ -410,7 +535,7 @@ pick_bin_dest() {
     choose pb_n 1 'Install it in' '~/.local/bin|for you only' "/usr/local/bin|$pb_sys" 'other|a folder you choose'
     case $pb_n in
       2) DEST=/usr/local/bin ;;
-      3) ask DEST '' 'Folder:'; DEST=$(expand_home "$DEST") ;;
+      3) ask DEST '' 'Folder:' '' path; DEST=$(expand_home "$DEST") ;;
     esac
   fi
 }
@@ -616,7 +741,35 @@ prepare_docker() {
   TAG=${VERSION#v}
   if [ -n "$DEMO" ]; then NAME=berglas-ui-demo; else NAME=berglas-ui; fi
   if docker container inspect "$NAME" >/dev/null 2>&1; then OLD_CONTAINER=1; else OLD_CONTAINER=''; fi
-  ADC=$HOME/.config/gcloud/application_default_credentials.json
+  # the Google credentials the container uses: GOOGLE_APPLICATION_CREDENTIALS when
+  # set, else asked in a terminal (gcloud's login by default), else gcloud's login
+  GCLOUD_ADC=$HOME/.config/gcloud/application_default_credentials.json
+  ADC=${GOOGLE_APPLICATION_CREDENTIALS:-$GCLOUD_ADC}
+  if [ -z "$DEMO" ] && [ -n "$ASK" ] && [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+    ask ADC "$(tilde "$GCLOUD_ADC")" 'Google credentials file' check_adc path
+  fi
+  ADC=$(abs_path "$ADC")
+  # Docker would make a missing file into an empty folder; gcloud's own may come later
+  if [ -z "$DEMO" ] && [ "$ADC" != "$GCLOUD_ADC" ] && [ ! -f "$ADC" ]; then
+    die "no credentials file at $(tilde "$ADC") (GOOGLE_APPLICATION_CREDENTIALS); fix it or unset it"
+  fi
+}
+
+abs_path() { # ~ expanded, and a relative path made absolute from the current folder
+  ap_p=$(expand_home "$1")
+  case $ap_p in /*) ;; *) ap_p=$PWD/$ap_p ;; esac
+  printf '%s' "$ap_p"
+}
+
+check_adc() { # a credentials file that exists, or gcloud's own (it may come with a later login)
+  ca_p=$(abs_path "$1")
+  if [ "$ca_p" = "$GCLOUD_ADC" ] || [ -f "$ca_p" ]; then return 0; fi
+  if [ -d "$ca_p" ]; then
+    printf '  %s%s is a folder; give the credentials file in it.%s\n' "$Y" "$(tilde "$ca_p")" "$R"
+  else
+    printf '  %sNo file at %s.%s\n' "$Y" "$(tilde "$ca_p")" "$R"
+  fi
+  return 1
 }
 
 pull_image() { docker pull "$IMAGE:$TAG"; }
@@ -629,10 +782,16 @@ start_container() {
   if [ -n "$DEMO" ]; then
     set -- --rm
   else
-    mkdir -p "$HOME/.berglas-ui" "$HOME/.config/gcloud" || return 1
-    set -- --restart unless-stopped \
-      -v "$HOME/.config/gcloud:/home/berglas/.config/gcloud:ro" \
-      -v "$HOME/.berglas-ui:/home/berglas/.berglas-ui"
+    mkdir -p "$HOME/.berglas-ui" || return 1
+    set -- --restart unless-stopped -v "$HOME/.berglas-ui:/home/berglas/.berglas-ui"
+    if [ "$ADC" = "$GCLOUD_ADC" ]; then
+      # gcloud's whole folder, so a later  gcloud auth application-default login  reaches it
+      mkdir -p "$HOME/.config/gcloud" || return 1
+      set -- "$@" -v "$HOME/.config/gcloud:/home/berglas/.config/gcloud:ro"
+    else
+      # another file: just that file, where gcloud's would be
+      set -- "$@" -v "$ADC:/home/berglas/.config/gcloud/application_default_credentials.json:ro"
+    fi
     # the gcloud files are readable by you only, so on Linux it runs as you
     [ "$OS" = linux ] && set -- "$@" --user "$(id -u):$(id -g)"
   fi
@@ -707,7 +866,13 @@ summary() {
         row Container "$NAME: made-up secrets, removed when stopped"
       else
         row Container "$NAME, restarts with Docker"
-        row Uses "your gcloud login (read-only) and ~/.berglas-ui"
+        # the exact credentials file, and where that choice came from
+        if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then sm_from='from GOOGLE_APPLICATION_CREDENTIALS'
+        elif [ "$ADC" != "$GCLOUD_ADC" ]; then sm_from='the file you chose'
+        elif [ -f "$ADC" ]; then sm_from="gcloud's login"
+        else sm_from="gcloud's login, not signed in yet"; fi
+        row 'Google ADC' "$(tilde "$ADC") (read-only; $sm_from)"
+        row Data "~/.berglas-ui"
       fi
       if [ -n "$OLD_CONTAINER" ]; then row Replaces "the existing $NAME container"; fi
       if [ -n "$DEMO" ]; then sm_host=127.0.0.1; else sm_host=berglas-ui.localhost; fi
@@ -731,7 +896,7 @@ replaces() {
 
 go_ahead() {
   if [ -n "$ASK" ]; then
-    confirm 'Is this correct?' n || die 'nothing was changed'
+    confirm 'Is this correct?' || die 'nothing was changed'
     printf '\n'
     return 0
   fi
