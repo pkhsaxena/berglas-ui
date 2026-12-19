@@ -676,6 +676,7 @@ export default function App() {
                           setSelected(null)
                           setListRev((n) => n + 1)
                         }}
+                        onSaved={() => setListRev((n) => n + 1)}
                         showVersions={shownView === 'versions'}
                         titleTabs={titleTabs}
                         wideTabs={comparingPin ? wideTabs : undefined}
