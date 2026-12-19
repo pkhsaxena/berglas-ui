@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/pkhsaxena/berglas-ui/compare/v0.3.0...v0.3.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** attach the files before the release is published ([#31](https://github.com/pkhsaxena/berglas-ui/issues/31)) ([64d5354](https://github.com/pkhsaxena/berglas-ui/commit/64d5354d7947cb2b3a0b56f0a5e748346024ce8e))
+
 ## [0.3.0](https://github.com/pkhsaxena/berglas-ui/compare/v0.2.0...v0.3.0) (2026-12-19)
 
 
