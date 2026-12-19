@@ -16,9 +16,11 @@ let startLocked = false
 /** True when the ui runs inside the desktop app. Also learns whether it can ask for Touch ID. */
 export async function isDesktop(): Promise<boolean> {
   try {
+    // the browser version answers {desktop: false}; a core from before that answers 404
     const res = await fetch('/api/desktop')
     if (!res.ok) return false
-    const d = (await res.json().catch(() => ({}))) as { auth?: boolean; locked?: boolean }
+    const d = (await res.json().catch(() => ({}))) as { desktop?: boolean; auth?: boolean; locked?: boolean }
+    if (d.desktop !== true) return false
     canAuth = !!d.auth
     startLocked = !!d.locked
     return true

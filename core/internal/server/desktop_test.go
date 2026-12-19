@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -110,15 +111,14 @@ func TestDesktopOpenAllowsOnlyWebAndMail(t *testing.T) {
 	}
 }
 
+// the app-only routes (clipboard, links, Touch ID, saving files) are not in
+// the browser version; only the probe answers there, and it says no
 func TestBrowserHandlerHasNoDesktopRoutes(t *testing.T) {
 	h := demoServer(t, "")
-	r := httptest.NewRequest(http.MethodGet, "/api/desktop", nil)
-	r.Host = "127.0.0.1:8740"
-	r.Header.Set("Authorization", "Bearer "+testToken)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, r)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("browser GET /api/desktop: %d, want 404", rec.Code)
+	for _, path := range []string{"/api/desktop/lock", "/api/desktop/clipboard", "/api/desktop/clipboard/clear", "/api/desktop/open", "/api/desktop/authenticate", "/api/desktop/save"} {
+		if rec := post(h, path, "{}"); rec.Code != http.StatusNotFound {
+			t.Errorf("browser POST %s: %d, want 404", path, rec.Code)
+		}
 	}
 }
 
@@ -236,5 +236,22 @@ func TestDesktopLockSurvivesAReload(t *testing.T) {
 	}
 	if rec := desk(h, http.MethodGet, list, ""); rec.Code != http.StatusOK {
 		t.Fatalf("list after unlocking: %d", rec.Code)
+	}
+}
+
+// The ui asks on every load whether it runs in the app: the browser version
+// says no with a 200 (a 404 would show as an error in the console), and the
+// app's own answer still wins in the app.
+func TestDesktopProbeAnswersInBothVersions(t *testing.T) {
+	var got map[string]bool
+	rec := get(newTestServer(), "/api/desktop")
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); rec.Code != http.StatusOK || err != nil || got["desktop"] {
+		t.Errorf("browser: %d %s", rec.Code, rec.Body)
+	}
+	h, _ := desktopServer(t, "")
+	rec = desk(h, http.MethodGet, "/api/desktop", "")
+	got = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); rec.Code != http.StatusOK || err != nil || !got["desktop"] {
+		t.Errorf("app: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -165,6 +165,12 @@ func (s *Server) apiMux() http.Handler {
 	api.HandleFunc("POST /api/resolve", s.handleResolve)
 	api.HandleFunc("GET /api/passkeys", s.handlePasskeyList)
 	api.HandleFunc("POST /api/passkeys/delete", s.handlePasskeyDelete)
+	// the ui asks on every load whether it runs in the desktop app; a 404 for
+	// "no" shows as an error in the browser's console. DesktopHandler's own
+	// route answers yes in the app (more specific, so it wins there).
+	api.HandleFunc("GET /api/desktop", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"desktop": false})
+	})
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
 	})
