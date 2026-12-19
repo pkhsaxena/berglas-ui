@@ -42,7 +42,7 @@ type Props = {
   dropped?: DroppedFile | null
   onDroppedUsed?: () => void
   /** favourite and watch toggles in the header */
-  marks?: { favorite: boolean; watched: boolean; onFavorite: () => void; onWatch: () => void; onCopyLink: () => void }
+  marks?: { favorite: boolean; watched: boolean; onFavorite: () => void; onWatch: () => void; onCopyLink: () => void; onDuplicate?: () => void }
 }
 
 export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDirty, pinned, onPin, showVersions, titleTabs, wideTabs, wideAlt, dropped, onDroppedUsed, marks }: Props) {
@@ -139,6 +139,11 @@ export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDir
                   <button className="btn small-btn" onClick={marks.onCopyLink} title="Copy a berglas-ui:// link that opens this secret in the mac app (no value in it)">
                     Copy link
                   </button>
+                  {marks.onDuplicate && (
+                    <button className="btn small-btn" onClick={marks.onDuplicate} title="Start a new secret from this one's current value, in any source">
+                      Duplicate…
+                    </button>
+                  )}
                 </>
               )}
               <EnvBadge tone={tone} label={envName} />

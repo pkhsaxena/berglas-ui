@@ -3,11 +3,12 @@ import { refString, type Secret } from '../../../core/api'
 import { CONFIRM_WORD, readOnlyFor, typedConfirm, useSettings } from '../../../core/settings'
 import { toneOfSecret } from '../../../core/envtone'
 import { useCreate } from '../../../core/hooks/useCreate'
-import type { Source } from '../../../core/sources'
+import { type Source, sourceId, sourceName } from '../../../core/sources'
 import { ConfirmName } from './ConfirmName'
 import { EnvTag } from './EnvMarks'
 import { PaneTitle } from './PaneTitle'
 import { EnvWarnings } from './EnvWarnings'
+import { Select } from './Select'
 
 type Props = {
   source: Source
@@ -17,11 +18,14 @@ type Props = {
   onDirty?: (what: string | null) => void
   titleTabs?: ReactNode
   /** prefill from a dropped file */
-  initial?: { name: string; text: string; from: string }
+  initial?: { name: string; text: string; from: string; duplicate?: boolean; kms?: { source: string; key: string } }
+  /** for a duplicate: the sources it can go to (the writable ones) */
+  targets?: Source[]
 }
 
-export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, initial }: Props) {
-  const c = useCreate(source, onCreated, initial)
+export function CreateSecret({ source: start, onCreated, onCancel, onDirty, titleTabs, initial, targets }: Props) {
+  const [source, setSource] = useState(start)
+  const c = useCreate(source, onCreated, initial && { ...initial, edit: initial.duplicate })
   // the source can turn read-only while the form is open
   const readOnly = readOnlyFor(useSettings(), source)
   const dirty = c.name.trim() !== '' || c.text !== ''
@@ -50,7 +54,24 @@ export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, 
 
         {c.phase === 'editing' ? (
           <>
-            {initial && <div className="muted small"># from dropped file {initial.from}; nothing is saved until you review and create it</div>}
+            {initial && (
+              <div className="muted small">
+                {initial.duplicate ? `# a copy of ${initial.from}'s current value; pick where it goes and its name. nothing is saved until you review and create it` : `# from dropped file ${initial.from}; nothing is saved until you review and create it`}
+              </div>
+            )}
+            {initial?.duplicate && targets && targets.length > 0 && (
+              <label className="row">
+                <span className="muted" style={{ width: '9ch' }}>
+                  source
+                </span>
+                <Select
+                  ariaLabel="duplicate to source"
+                  value={sourceId(source)}
+                  options={targets.map((t) => ({ value: sourceId(t), label: sourceName(t), hint: t.backend === 'sm' ? 'secret manager' : 'cloud storage' }))}
+                  onChange={(v) => setSource(targets.find((t) => sourceId(t) === v) ?? source)}
+                />
+              </label>
+            )}
             <label className="row">
               <span className="muted" style={{ width: '9ch' }}>
                 name
@@ -101,7 +122,7 @@ export function CreateSecret({ source, onCreated, onCancel, onDirty, titleTabs, 
             <div className="t-keyword" style={{ marginTop: 6 }}>
               review
             </div>
-            {initial && <div className="muted small"># from dropped file {initial.from}; nothing is created until you press create</div>}
+            {initial && <div className="muted small">{initial.duplicate ? `# a copy of ${initial.from}` : `# from dropped file ${initial.from}`}; nothing is created until you press create</div>}
             <EnvWarnings warnings={c.warnings} />
             <div className="kv">
               <span className="label">name</span>

@@ -210,6 +210,12 @@ under the search box (named after the file, or whatever you type; ⌘Enter picks
 what will change. Nothing is saved until you click **Save** (or **Create**), and **Back to edit**
 lets you adjust it first.
 
+**Duplicate…** at the top of an open secret (or **Duplicate this secret** in ⌘K) starts a new
+secret from its current value, for example to copy a dev secret into staging. Pick the source it
+goes to (any that takes writes) and its name, which starts as `<name>-copy`. A copy into the same
+bucket starts with the original's KMS key; elsewhere, that source's own key. Only the current
+value is copied, not the history, and nothing is created until you review it and click **Create**.
+
 ### Deleting
 
 **Delete…** removes a secret and all of its history. You type the word **confirm** to go ahead.

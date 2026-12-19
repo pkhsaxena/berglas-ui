@@ -131,6 +131,8 @@ export type PaletteView = 'overview' | 'matrix' | 'drift'
 /** The actions every skin offers, from the skin's own setters. Missing setters leave their actions out. */
 export function paletteActions(o: {
   newSecret?: () => void
+  /** duplicates the open secret (absent when none is open or no source takes writes) */
+  duplicate?: () => void
   refresh?: () => void
   views: PaletteView[]
   showView: (v: PaletteView) => void
@@ -165,6 +167,7 @@ export function paletteActions(o: {
 }): PaletteContext['actions'] {
   const a: PaletteContext['actions'] = []
   if (o.newSecret) a.push({ label: 'New secret', hint: 'create', run: o.newSecret })
+  if (o.duplicate) a.push({ label: 'Duplicate this secret', hint: 'copy its value to a new name or source', run: o.duplicate })
   if (o.refresh) a.push({ label: 'Refresh the list', hint: 'reload', run: o.refresh })
   const viewName: Record<PaletteView, string> = { overview: 'Show overview', matrix: 'Show matrix', drift: 'Show drift' }
   for (const v of o.views) a.push({ label: viewName[v], hint: 'view', run: () => o.showView(v) })

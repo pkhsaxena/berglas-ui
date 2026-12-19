@@ -4,7 +4,7 @@ import { metaCache, versionsKey } from '../cache'
 import { lintEnv } from '../envlint'
 import { looksLikeEnv, parseEnv } from '../envfile'
 import { kmsKeyFor, protectedFor, useSettings } from '../settings'
-import type { Source } from '../sources'
+import { type Source, sourceId } from '../sources'
 import { errText } from './useApp'
 
 const SM_NAME = /^[A-Za-z0-9_-]{1,255}$/
@@ -28,20 +28,29 @@ export const KMS_KEY = /^projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cry
 /**
  * `initial` prefills the name and value, e.g. from a dropped file. A prefill
  * that is ready to create opens on the review screen; one that isn't (no
- * name yet, no KMS key) opens the form, saying what is missing.
+ * name yet, no KMS key) opens the form, saying what is missing. With `edit`
+ * (a duplicate, whose name and source are still to choose) it always opens
+ * the form.
+ *
+ * `source` may change while the form is open (a duplicate's target): the
+ * KMS key follows it, unless one was typed for that source.
  */
-export function useCreate(source: Source, onCreated: (s: Secret) => void, initial?: { name: string; text: string }) {
+export function useCreate(source: Source, onCreated: (s: Secret) => void, initial?: { name: string; text: string; edit?: boolean; kms?: { source: string; key: string } }) {
   const settings = useSettings()
   const problemOf = (n: string, t: string, k: string) =>
     nameProblem(source.backend, n.trim()) ||
     (t === '' ? 'the value is empty' : '') ||
     (source.backend === 'storage' && !KMS_KEY.test(k.trim()) ? 'kms key must look like projects/…/locations/…/keyRings/…/cryptoKeys/…' : '')
-  const initialProblem = initial ? problemOf(initial.name, initial.text, kmsKeyFor(settings, source)) : ''
-  const [phase, setPhase] = useState<'editing' | 'review' | 'saving'>(initial && !initialProblem ? 'review' : 'editing')
+  const initialProblem = initial ? problemOf(initial.name, initial.text, kmsKeyFor(settings, source) || (initial.kms?.source === sourceId(source) ? initial.kms.key : '')) : ''
+  const [phase, setPhase] = useState<'editing' | 'review' | 'saving'>(initial && !initial.edit && !initialProblem ? 'review' : 'editing')
   const [name, setName] = useState(initial?.name ?? '')
   const [text, setText] = useState(initial?.text ?? '')
-  const [kmsKey, setKmsKey] = useState(() => kmsKeyFor(settings, source))
-  const [error, setError] = useState(initialProblem)
+  // a typed key belongs to the source it was typed for
+  const [typedKms, setTypedKms] = useState<{ source: string; key: string } | null>(null)
+  // else the source's configured key, else the original's when a duplicate stays in its bucket
+  const kmsKey = typedKms?.source === sourceId(source) ? typedKms.key : kmsKeyFor(settings, source) || (initial?.kms?.source === sourceId(source) ? initial.kms.key : '')
+  const setKmsKey = (key: string) => setTypedKms({ source: sourceId(source), key })
+  const [error, setError] = useState(initial?.edit ? '' : initialProblem)
 
   const ref = { backend: source.backend, parent: source.parent, name: name.trim() }
   const isProtected = protectedFor(settings, ref)
