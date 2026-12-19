@@ -38,9 +38,11 @@ if command -v node >/dev/null; then
   done
 fi
 
+# macOS 13 is the oldest Go 1.27 supports: its runtime is built for 13.0, and
+# a lower target only hides that (the linker warns) and lets 11/12 install it.
 build() { # build <goarch> <out>
   (cd "$ROOT/core" &&
-    CGO_ENABLED=1 GOOS=darwin GOARCH=$1 CGO_LDFLAGS="-framework UniformTypeIdentifiers" MACOSX_DEPLOYMENT_TARGET=11.0 \
+    CGO_ENABLED=1 GOOS=darwin GOARCH=$1 CGO_LDFLAGS="-framework UniformTypeIdentifiers" MACOSX_DEPLOYMENT_TARGET=13.0 \
       go build -trimpath -tags desktop,production -ldflags "-w -s -X main.version=$VERSION" -o "$2" ./cmd/berglas-ui-desktop)
 }
 
@@ -78,7 +80,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   </array>
   <key>CFBundleShortVersionString</key><string>${VERSION#v}</string>
   <key>CFBundleVersion</key><string>${VERSION#v}</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
