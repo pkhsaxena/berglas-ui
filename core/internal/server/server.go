@@ -208,6 +208,14 @@ func writeError(w http.ResponseWriter, code int, kind, msg string) {
 // fail maps library and Google API errors to HTTP statuses. Error text from
 // berglas and Google never contains secret values, so it is passed through.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	// The browser left (a reload, a closed tab) and net/http canceled the
+	// request: whatever failed did so because of that, and nobody reads an
+	// answer. (The mac app's requests are never canceled this way: Wails
+	// gives them a context that never ends.)
+	if errors.Is(r.Context().Err(), context.Canceled) {
+		s.log.Debug("request canceled by the browser", "method", r.Method, "path", r.URL.Path)
+		return
+	}
 	code, kind := classify(err)
 	s.log.Warn("request failed", "method", r.Method, "path", r.URL.Path, "status", code, "err", err)
 	writeError(w, code, kind, err.Error())
