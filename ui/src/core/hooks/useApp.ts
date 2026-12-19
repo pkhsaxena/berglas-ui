@@ -21,7 +21,12 @@ export type Session =
 /** How long removing a source can be undone. */
 export const UNDO_SECONDS = 8
 
-export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/**
+ * An error as text. The core's hint, such as the role a refused permission
+ * needs, comes first: Google's own message after it is long, and the pane
+ * showing it may only show its start.
+ */
+export const errText = (e: unknown) => (e instanceof ApiError && e.hint ? `${e.hint} Google said: ${e.message}` : e instanceof Error ? e.message : String(e))
 
 /**
  * App-level state: the session with the core, the config file (sources and

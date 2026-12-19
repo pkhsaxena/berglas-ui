@@ -45,10 +45,13 @@ export type Status = {
 export class ApiError extends Error {
   status: number
   code: string
-  constructor(status: number, code: string, message: string) {
+  /** what to do about it, e.g. for a refused permission the role to ask for */
+  hint: string
+  constructor(status: number, code: string, message: string, hint = '') {
     super(message)
     this.status = status
     this.code = code
+    this.hint = hint
   }
 }
 
@@ -88,8 +91,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
   if (!res.ok) {
     // the core ended this browser's session (another browser locked, the sign-in ran out)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
-    const e = (data as { error?: { code: string; message: string } }).error
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`)
+    const e = (data as { error?: { code: string; message: string; hint?: string } }).error
+    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`, e?.hint)
   }
   return data as T
 }

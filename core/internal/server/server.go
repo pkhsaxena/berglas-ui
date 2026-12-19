@@ -193,6 +193,8 @@ func (s *Server) uiHandler() http.Handler {
 type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Hint says what to do about it: for a refused permission, the role to ask for
+	Hint string `json:"hint,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -210,7 +212,11 @@ func writeError(w http.ResponseWriter, code int, kind, msg string) {
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	code, kind := classify(err)
 	s.log.Warn("request failed", "method", r.Method, "path", r.URL.Path, "status", code, "err", err)
-	writeError(w, code, kind, err.Error())
+	e := apiError{Code: kind, Message: err.Error()}
+	if kind == "permission_denied" {
+		e.Hint = permissionHint(e.Message)
+	}
+	writeJSON(w, code, map[string]apiError{"error": e})
 }
 
 // classify maps an error to an HTTP status and an error kind.
