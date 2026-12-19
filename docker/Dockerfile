@@ -23,7 +23,7 @@ COPY ui/ ./
 # vite writes to ../core/webui/dist, which the Go build embeds
 RUN mkdir -p ../core/webui/dist && npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS core
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS core
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 WORKDIR /src/core
