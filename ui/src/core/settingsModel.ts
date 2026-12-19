@@ -117,7 +117,7 @@ export const ITEMS: Item[] = [
   { key: 'openBrowser', kind: 'toggle', section: 'browser', restart: true, label: 'Open the browser at start', help: 'Open the ui in your default browser when the core starts.', keywords: 'launch open browser' },
   { key: 'passkeys', kind: 'block', section: 'browser', label: 'Passkeys', help: 'The passkeys that sign in to the browser version, and signing out.', keywords: 'passkey sign in sign out login touch id windows hello webauthn security key logout' },
 
-  { key: 'about', kind: 'block', section: 'about', label: 'Config file', help: 'Where these settings are saved, the version, the source code, and where to report an issue.', keywords: 'config file path yaml version saved location github source code repository repo issues bug report problem' },
+  { key: 'about', kind: 'block', section: 'about', label: 'Config file', help: 'Where these settings are saved, the version, the source code, where to report an issue, and diagnostics to paste in one.', keywords: 'config file path yaml version saved location github source code repository repo issues bug report problem diagnostics debug system info' },
 ]
 
 export const isField = (i: Item): i is Field => i.kind !== 'block'

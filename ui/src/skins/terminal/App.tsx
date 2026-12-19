@@ -23,6 +23,7 @@ import { modKey } from '../../core/shortcuts'
 import { nameProblem } from '../../core/hooks/useCreate'
 import { pinnedId, usePinned } from '../../core/hooks/usePinned'
 import { useSecretList } from '../../core/hooks/useSecretList'
+import { duplicateDraft, duplicateTargets } from '../../core/duplicate'
 import { identityOptions } from '../../core/identity'
 import { hasRef } from '../../core/refs'
 import type { SecretRef } from '../../core/api'
@@ -249,7 +250,21 @@ export default function App() {
   // a file dropped onto the window becomes a draft: any secret's new value, or a new secret
   const drop = useFileDrop(session.kind === 'ready' && !!active)
   const [dropEdit, setDropEdit] = useState<DroppedFile | null>(null)
-  const [createInitial, setCreateInitial] = useState<{ id: number; name: string; text: string; from: string } | null>(null)
+  const [createInitial, setCreateInitial] = useState<{ id: number; name: string; text: string; from: string; duplicate?: boolean; kms?: { source: string; key: string } } | null>(null)
+  // duplicate: the open secret's current value starts a new secret in any writable source
+  const dupTargets = duplicateTargets(app.sources, app.settings)
+  const duplicate = (ref: Ref) =>
+    leave.guard(() =>
+      duplicateDraft(ref).then(
+        (d) => {
+          setCreateInitial({ id: Date.now(), ...d })
+          setSelected(null)
+          setCreating(true)
+          setView('secret')
+        },
+        (e: unknown) => setErrorLine(`couldn't duplicate ${ref.name} — ${e instanceof Error ? e.message : String(e)}`),
+      ),
+    )
   const writable = !!active && !readOnlyFor(app.settings, active)
   const secretNames = useMemo(() => (list.secrets ?? []).map((s) => s.name), [list.secrets])
   // after a drop: search the open source for the secret to replace, or name a new one; either opens on its review screen
@@ -310,6 +325,7 @@ export default function App() {
                 })
             : undefined,
         refresh: active ? () => void list.refresh() : undefined,
+        duplicate: active && selected && !creating && dupTargets.length ? () => duplicate({ backend: active.backend, parent: active.parent, name: selected }) : undefined,
         views: active ? (['overview', ...(matrix ? ['matrix'] : []), ...(drift.services.length ? ['drift'] : [])] as PaletteView[]) : [],
         showView: (v) =>
           leave.guard(() => {
@@ -634,8 +650,10 @@ export default function App() {
                         <CreateSecret
                           titleTabs={titleTabs}
                           key={`${sourceId(active)}|${createInitial?.id ?? ''}`}
-                          source={active}
+                          // a duplicate from a read-only source starts in the first one it can go to
+                          source={createInitial?.duplicate && !dupTargets.some((t) => sourceId(t) === sourceId(active)) ? (dupTargets[0] ?? active) : active}
                           initial={createInitial ?? undefined}
+                          targets={createInitial?.duplicate ? dupTargets : undefined}
                           onDirty={leave.setDirty}
                           onCancel={() => {
                             setCreating(false)
@@ -645,6 +663,9 @@ export default function App() {
                             setCreateInitial(null)
                             setToast('created')
                             setCreating(false)
+                            // a duplicate may have gone to another source: open it there
+                            const to = app.sources.find((x) => x.backend === s.backend && x.parent === s.parent)
+                            if (to && sourceId(to) !== sourceId(active)) app.setActive(to)
                             setListRev((n) => n + 1)
                             setSelected(s.name)
                           }}
@@ -660,6 +681,7 @@ export default function App() {
                           watched: hasRef(app.watch, base),
                           onFavorite: () => app.toggleFavorite(base),
                           onWatch: () => app.toggleWatch(base),
+                          onDuplicate: dupTargets.length ? () => duplicate(base) : undefined,
                           onCopyLink: () => {
                             copySecret(linkFor(base), app.settings.clipboardClearSeconds, setToast).then(
                               () => setToast(app.settings.clipboardClearSeconds > 0 ? `link copied · clears in ${app.settings.clipboardClearSeconds}s` : 'link copied'),
@@ -717,6 +739,8 @@ export default function App() {
       {session.kind === 'ready' && <Palette p={palette} />}
       <Settings
         s={settingsScreen}
+        skin="terminal"
+        theme={theme}
         sources={app.sources}
         choices={settingsChoices}
         identity={{

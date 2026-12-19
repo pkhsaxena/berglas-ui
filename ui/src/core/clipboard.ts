@@ -33,6 +33,9 @@ export async function copySecret(text: string, clearSeconds: number, onNote: (ms
   clearLater(text, clearSeconds, onNote)
 }
 
+/** Copies text that is not secret (diagnostics): through the same backend, never cleared. */
+export const copyText = (text: string): Promise<void> => backend.write(text)
+
 /**
  * Puts `text` on the clipboard in place of what a ⌘C would have copied (see
  * envselect.ts), cleared like copySecret. In the browser it fills the event's

@@ -7,6 +7,7 @@ import { type Source, sourceId, sourceName } from '../../../core/sources'
 import { ErrorText } from './bits'
 import { Select } from './Select'
 import { usePasskeys } from '../../../core/hooks/usePasskeys'
+import { useDiagnostics } from '../../../core/hooks/useDiagnostics'
 import { ago } from '../../../core/time'
 
 type Props = {
@@ -17,6 +18,9 @@ type Props = {
   /** where the config is saved, and the app's version */
   configPath: string
   version: string
+  /** this skin's name and its theme as it knows it, for Copy diagnostics */
+  skin: string
+  theme: string
 }
 
 type Typed = Extract<Field, { kind: 'number' | 'text' | 'list' }>
@@ -220,6 +224,7 @@ function BlockRow({ b, p }: { b: Block; p: Props }) {
         <Row id="version" label="Version">
           <span className="mono small">{p.version}</span>
         </Row>
+        <DiagnosticsRow skin={p.skin} theme={p.theme} />
       </>
     )
   if (b.key === 'identity') return <IdentityBlock b={b} p={p} />
@@ -420,6 +425,18 @@ function SaveBar({ s }: { s: SettingsScreen }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** Settings → About → Diagnostics: a bug report's facts, without names. */
+function DiagnosticsRow({ skin, theme }: { skin: string; theme: string }) {
+  const d = useDiagnostics(skin, theme)
+  return (
+    <Row id="diagnostics" label="Diagnostics" help="For a bug report: the version, system, and counts of your sources and settings. It names no bucket, project, secret or account." notes={d.note && <div className="muted small">{d.note}</div>} error={d.error}>
+      <button className="btn" onClick={d.copy} disabled={!d.ready}>
+        Copy diagnostics
+      </button>
+    </Row>
   )
 }
 
