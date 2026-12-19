@@ -1,12 +1,15 @@
 # Releases. On every push to main, release-please keeps a release pull request
 # up to date (next version from the Conventional Commits since the last
 # release, and CHANGELOG.md). Merging it tags the release and creates it on
-# GitHub; the jobs below then attach the files:
+# GitHub as a draft; the jobs below then attach the files:
 #   - binaries: goreleaser, the browser version for Linux and macOS
 #   - docker: the image, pushed to ghcr.io (linux/amd64 and linux/arm64)
 #   - mac app: scripts/build-mac.sh --dmg, one universal .dmg
-# Run it by hand (Actions → Release → Run workflow) with a tag to build and
-# attach the files for a release that already exists, such as one made by hand.
+# and publish publishes the draft once all of them have succeeded. Releases
+# are immutable once published: no file can be added to one afterwards.
+# Run it by hand (Actions → Release → Run workflow) with a tag to build,
+# attach and publish the files for a draft release, such as one whose run
+# failed halfway. A published release can't take files any more.
 name: Release
 
 on:
@@ -190,3 +193,23 @@ jobs:
         run: |
           for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done
           gh release upload "$TAG" ./*.dmg ./*.dmg.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+
+  # only now does the release go public, and becomes immutable
+  publish:
+    needs: [plan, binaries, docker, mac-app]
+    if: ${{ !cancelled() && needs.binaries.result == 'success' && needs.docker.result == 'success' && needs.mac-app.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: publish the draft
+        run: |
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          if [ "$draft" != "true" ]; then
+            echo "::notice::$TAG is already published"; exit 0
+          fi
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"

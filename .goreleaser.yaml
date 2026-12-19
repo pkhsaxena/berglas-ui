@@ -1,7 +1,9 @@
 # The browser version's binaries for a release that release-please already
-# created (.github/workflows/release.yml): goreleaser builds and uploads them
-# and leaves the release notes alone. The mac app (.dmg) and the docker image
-# are built by their own jobs in the same workflow.
+# created as a draft (.github/workflows/release.yml): goreleaser builds and
+# uploads them into that draft, leaving the notes alone and the draft
+# unpublished; the workflow publishes it once every file is attached. The
+# mac app (.dmg) and the docker image are built by their own jobs in the
+# same workflow.
 version: 2
 project_name: berglas-ui
 
@@ -41,5 +43,10 @@ checksum:
 changelog:
   disable: true
 
+# releases are immutable once published, so files go into the draft first
 release:
   mode: keep-existing
+  draft: true
+  # found by name: release-please names a release after its tag
+  use_existing_draft: true
+  name_template: "{{ .Tag }}"
