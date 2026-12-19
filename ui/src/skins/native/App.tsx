@@ -705,6 +705,8 @@ export default function App() {
       {session.kind === 'ready' && <Palette p={palette} />}
       <Settings
         s={settingsScreen}
+        skin="native"
+        theme={theme}
         sources={app.sources}
         choices={choiceOptions({ skins: SKINS, themes: THEMES, zoomSteps: ZOOM_STEPS, zoom: app.zoom, localZone: LOCAL_ZONE })}
         identity={{

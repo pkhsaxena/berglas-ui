@@ -716,6 +716,8 @@ export default function App() {
       {session.kind === 'ready' && <Palette p={palette} />}
       <Settings
         s={settingsScreen}
+        skin="terminal"
+        theme={theme}
         sources={app.sources}
         choices={settingsChoices}
         identity={{

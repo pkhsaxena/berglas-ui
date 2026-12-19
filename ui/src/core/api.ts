@@ -58,6 +58,17 @@ export class ApiError extends Error {
 /** Header carrying the typed secret name for writes to a protected name. */
 const CONFIRM_HEADER = 'X-Berglas-Confirm'
 
+/** The last failed api call, for "Copy diagnostics": its kind and endpoint, never its message (Google's text can name buckets). */
+export type LastApiError = { status: number; code: string; path: string; at: number }
+let lastError: LastApiError | null = null
+export const lastApiError = () => lastError
+
+/** Notes a failure for lastApiError and returns it to throw. The query (secret names) is dropped. */
+function failed(path: string, e: ApiError): ApiError {
+  lastError = { status: e.status, code: e.code, path: path.split('?')[0], at: Date.now() }
+  return e
+}
+
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, confirm?: string): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -73,14 +84,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'offline', 'cannot reach the core — is berglas-ui still running?')
+    throw failed(path, new ApiError(0, 'offline', 'cannot reach the core — is berglas-ui still running?'))
   }
   const text = await res.text()
   let data: unknown
   try {
     data = text ? JSON.parse(text) : {}
   } catch {
-    throw new ApiError(res.status, 'bad_response', `unexpected response (${res.status})`)
+    throw failed(path, new ApiError(res.status, 'bad_response', `unexpected response (${res.status})`))
   }
   // also on a refusal: the core logs refused writes too
   const auditError = (data as { auditError?: string }).auditError
@@ -92,7 +103,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, con
     // the core ended this browser's session (another browser locked, the sign-in ran out)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
     const e = (data as { error?: { code: string; message: string; hint?: string } }).error
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`, e?.hint)
+    throw failed(path, new ApiError(res.status, e?.code ?? 'error', e?.message ?? `request failed (${res.status})`, e?.hint))
   }
   return data as T
 }
@@ -118,6 +129,26 @@ export function onAuditError(cb: (message: string) => void): () => void {
 }
 
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString()
+
+/** What the core says for "Copy diagnostics": fixed words, counts and yes/no only. */
+export type Diagnostics = {
+  version: string
+  os: string
+  arch: string
+  go: string
+  demo: boolean
+  /** by backend: "storage", "sm", or "other" */
+  sources: Record<string, number>
+  readOnlySources: number
+  readOnly: boolean
+  protectPatterns: number
+  impersonation: boolean
+  quotaProject: boolean
+  credentialsFile: boolean
+  passkeys: boolean
+  lockAfterMinutes: number
+  watched: number
+}
 
 /** A source as stored in the config file; see core/internal/config. */
 export type SourceConfig = {
@@ -213,6 +244,8 @@ export type ConfigPatch = Partial<
 
 export const api = {
   status: () => call<Status>('GET', '/api/status'),
+  /** Counts and yes/no facts for a bug report; never names (see core diagnostics.go). */
+  diagnostics: () => call<Diagnostics>('GET', '/api/diagnostics'),
   config: () => call<Config>('GET', '/api/config'),
   setConfig: (c: ConfigPatch) => call<Config>('POST', '/api/config', c),
   /** Switches the identity the core acts as and saves it; returns the config. */

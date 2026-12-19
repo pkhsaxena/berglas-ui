@@ -300,6 +300,9 @@ Open **Settings** from the header, with **⌘,**, or from ⌘K. Every setting is
 - A few settings need the app restarted; they say so.
 - **About** shows where the settings file is, the version, a link to the source code on
   GitHub (also the folded corner at the header's top-right), and where to report an issue.
+  **Copy diagnostics** copies a few lines to paste in an issue: the version, the system, and
+  counts of your sources and settings, with the last error's kind. It names no bucket, project,
+  secret or account, and leaves out error messages, which can name them.
 
 Your settings are kept in one file, `~/.berglas-ui/config.yaml`, which the app writes for you.
 

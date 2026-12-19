@@ -163,6 +163,7 @@ func (s *Server) apiMux() http.Handler {
 	api.HandleFunc("POST /api/secrets/revoke", s.handleRevoke)
 	api.HandleFunc("POST /api/bootstrap", s.handleBootstrap)
 	api.HandleFunc("POST /api/resolve", s.handleResolve)
+	api.HandleFunc("GET /api/diagnostics", s.handleDiagnostics)
 	api.HandleFunc("GET /api/passkeys", s.handlePasskeyList)
 	api.HandleFunc("POST /api/passkeys/delete", s.handlePasskeyDelete)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
