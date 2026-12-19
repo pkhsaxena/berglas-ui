@@ -4,6 +4,7 @@ import { envTone } from '../../../core/envtone'
 import type { SecretListState } from '../../../core/hooks/useSecretList'
 import { type Matrix, overview, type SortDir, sortMatrixRows, STALE_DAYS } from '../../../core/overview'
 import type { Source } from '../../../core/sources'
+import { hasSelectionIn } from '../../../core/selecttext'
 import { ago } from '../../../core/time'
 import { PaneTitle } from './PaneTitle'
 
@@ -22,10 +23,24 @@ export function OverviewPane({ source, list, onSelect, titleTabs, wideTabs }: Ov
   const o = useMemo(() => (list.secrets ? overview(list.secrets, source.group) : null), [list.secrets, source.group])
   const scheme = source.backend === 'storage' ? 'berglas://' : 'sm://'
 
+  // a link with no address, so its name can be selected by dragging (WebKit won't
+  // start a selection in a button, or in a link that has one); a click opens it,
+  // unless it ends a drag across the name
   const link = (s: Secret) => (
-    <button className="link" onClick={() => onSelect(s.name)} title={`${s.name} #${versionOf(s)}`}>
+    <a
+      className="link"
+      role="link"
+      tabIndex={0}
+      onClick={(e) => {
+        if (!hasSelectionIn(e.currentTarget)) onSelect(s.name)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onSelect(s.name)
+      }}
+      title={`${s.name} #${versionOf(s)}`}
+    >
       {s.name}
-    </button>
+    </a>
   )
 
   return (

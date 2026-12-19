@@ -176,7 +176,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           CGO_LDFLAGS: -framework UniformTypeIdentifiers
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          MACOSX_DEPLOYMENT_TARGET: "13.0" # the oldest Go 1.27 supports
         run: go build -trimpath -tags desktop,production -o "$RUNNER_TEMP/berglas-ui" ./cmd/berglas-ui-desktop
 
   docker:

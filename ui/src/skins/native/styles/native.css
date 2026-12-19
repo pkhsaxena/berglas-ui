@@ -78,6 +78,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.prod { background: color-mix(in srgb, var(--n-prod) 12%, var(--n-surface)); border-color: color-mix(in srgb, var(--n-prod) 55%, transparent); color: var(--n-prod); }
 .link { border: 0; background: none; padding: 0; color: var(--n-accent); cursor: pointer; }
 .link:hover { text-decoration: underline; }
+/* a link styled like the button ones: no underline until hovered */
+a.link { text-decoration: none; }
+a.link:hover { text-decoration: underline; }
 .field, .row input, .row select, select, input[type="search"], input[type="text"], input:not([type]) {
   border: 1px solid var(--n-line-strong); background: var(--n-surface); border-radius: 6px; padding: 4px 8px; min-width: 0;
 }
@@ -544,6 +547,8 @@ td .sel { display: inline-block; max-width: 100%; vertical-align: top; }
    spacing (1.5 line height), outside the box, where nothing is filled. */
 td .sel, td .k { line-height: 1.1; margin-block: .2em; }
 th, .badge, button, .kv > :first-child { -webkit-user-select: none; user-select: none; }
+/* in a name-and-time list the first column is a secret's name, not a label */
+.kv.when > :first-child { -webkit-user-select: text; user-select: text; }
 /* the toolbar, side bar, pane headers and footer are controls, not text to
    copy: a drag starting there ran on across every pane and painted the filter
    box as one block. The open secret's name in a header stays selectable. */

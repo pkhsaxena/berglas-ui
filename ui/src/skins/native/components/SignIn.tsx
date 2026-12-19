@@ -60,7 +60,7 @@ export function SignIn({ auth, busy, error, withPasskey, register }: Props) {
       <div className="notice">
         <div className="bad-text strong">No passkey is registered yet.</div>
         <div className="muted">
-          Open the setup link berglas-ui printed when it started. In Docker: <span className="mono">docker compose -f docker/compose.yaml logs berglas-ui</span>
+          Open the setup link berglas-ui printed when it started. In Docker: <span className="mono">docker logs berglas-ui</span>, or with Compose: <span className="mono">docker compose -f docker/compose.yaml logs berglas-ui</span>
         </div>
       </div>
     )

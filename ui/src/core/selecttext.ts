@@ -21,3 +21,12 @@ export function enableExactTripleClick() {
     true,
   )
 }
+
+/**
+ * Whether text inside `el` is selected: a click that ends a drag across a
+ * link's text should leave the selection, not follow the link.
+ */
+export function hasSelectionIn(el: Element): boolean {
+  const sel = window.getSelection()
+  return !!sel && !sel.isCollapsed && sel.rangeCount > 0 && sel.getRangeAt(0).intersectsNode(el) && sel.toString() !== ''
+}

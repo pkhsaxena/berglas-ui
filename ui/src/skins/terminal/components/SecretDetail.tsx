@@ -24,6 +24,8 @@ type Props = {
   group?: string
   onToast: (msg: string) => void
   onDeleted: () => void
+  /** a save made a new version: the secret list (its version and age) is now out of date */
+  onSaved?: () => void
   /** told when the editor opens and closes, so the view tabs can wait for it */
   onEditing?: (editing: boolean) => void
   /** what an edit in progress would lose (null when there is nothing unsaved), for the leave guard */
@@ -46,13 +48,14 @@ type Props = {
   marks?: { favorite: boolean; watched: boolean; onFavorite: () => void; onWatch: () => void; onCopyLink: () => void }
 }
 
-export function SecretDetail({ base, group, onToast, onDeleted, onEditing, onDirty, pinned, onPin, showVersions, titleTabs, wideTabs, wideAlt, dropped, onDroppedUsed, marks }: Props) {
+export function SecretDetail({ base, group, onToast, onDeleted, onSaved, onEditing, onDirty, pinned, onPin, showVersions, titleTabs, wideTabs, wideAlt, dropped, onDroppedUsed, marks }: Props) {
   const s = useSecret(base, onToast)
   const { shown, revealed, hide } = s
   const ed = useEditor(base, (saved) => {
     s.selectVersion('')
     s.saved(saved)
     onToast('saved')
+    onSaved?.()
   }, s.latestId)
   const editing = ed.phase !== 'idle'
   useEffect(() => {

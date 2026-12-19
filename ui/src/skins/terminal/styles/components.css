@@ -295,6 +295,8 @@ button:disabled { color: var(--t-comment); cursor: default; }
 button:disabled:hover { background: transparent; }
 button.primary { color: var(--t-bg); background: var(--t-prompt); border-color: var(--t-prompt); }
 button.link { border: 0; padding: 0; color: var(--t-prompt); text-decoration: underline; text-underline-offset: 2px; }
+/* a link styled like the button ones */
+a.link { color: var(--t-prompt); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 button.link:hover { background: none; }
 select { min-width: 0; max-width: 100%; }
 select option { background: var(--t-bg); color: var(--t-fg); }
