@@ -338,24 +338,28 @@ func run() error {
 	sh.notes = notifications.New()
 	app.Menu.Set(appMenu(app, sh))
 
-	// self-tests run in a fixed 1440x900 window, so the layout they check
-	// doesn't depend on which screen is attached; the app opens maximised
-	startState := application.WindowStateMaximised
-	if testJS != "" {
-		startState = application.WindowStateNormal
-	}
 	sh.win = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:      "berglas-ui",
-		Width:      1440,
-		Height:     900,
-		MinWidth:   900,
-		MinHeight:  600,
-		StartState: startState,
+		Title:     "berglas-ui",
+		Width:     1440,
+		Height:    900,
+		MinWidth:  900,
+		MinHeight: 600,
 		// keep the window out of screenshots, recordings and screen shares
 		// (NSWindowSharingNone) unless the config allows it
 		ContentProtectionEnabled: !cfg.Get().AllowScreenCapture,
 		JS:                       loadRuntimeJS,
 	})
+
+	// The app opens filling the screen; Width and Height are the size it
+	// restores to. Not as a start state: Wails v3 zooms the window before it
+	// is on screen, and it stays at about 1440x900
+	// (https://github.com/wailsapp/wails/issues/6597). Self-tests keep the
+	// fixed 1440x900, so the layout they check doesn't depend on the screen.
+	if testJS == "" {
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			sh.win.Maximise()
+		})
+	}
 
 	// berglas-ui:// links (Info.plist registers the scheme)
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
