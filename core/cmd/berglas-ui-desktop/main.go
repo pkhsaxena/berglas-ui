@@ -1,5 +1,5 @@
 // Command berglas-ui-desktop runs the core and the ui in a native window
-// (Wails v2): the web view hands requests to Go in-process, so there is no
+// (Wails v3): the web view hands requests to Go in-process, so there is no
 // browser, no port and no launch token. Build the .app with
 // scripts/build-mac.sh.
 package main
@@ -18,13 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/menu"
-	"github.com/wailsapp/wails/v2/pkg/menu/keys"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"berglas-ui/core/internal/config"
 	"berglas-ui/core/internal/gcpauth"
@@ -64,9 +60,25 @@ func main() {
 	}
 }
 
-// shell is the app's side of server.Desktop; ctx is set once Wails starts.
+// loadRuntimeJS adds Wails' runtime to the page (the window runs it after
+// every load, reloads included). Until the runtime reports in, Wails holds
+// back everything sent with ExecJS: menu commands, links and self-tests.
+const loadRuntimeJS = `if (!document.querySelector('script[data-wails-runtime]')) {
+  const s = document.createElement('script')
+  s.type = 'module'
+  s.src = '/wails/runtime.js'
+  s.dataset.wailsRuntime = ''
+  document.head.appendChild(s)
+}`
+
+// shell is the app's side of server.Desktop.
 type shell struct {
-	ctx context.Context
+	app *application.App
+	win *application.WebviewWindow
+	// notes sends system notifications. It is not registered as a Wails
+	// service: services are callable from the page, and a failed start
+	// (no app bundle) would stop the app. It starts on first use instead.
+	notes *notifications.NotificationService
 	// universal says whether copies may reach other devices (allowUniversalClipboard), asked on every copy
 	universal func() bool
 	// opened records links instead of opening them, during a self-test
@@ -111,9 +123,9 @@ func (s *shell) openLink(log *slog.Logger, raw string) {
 	}
 	s.mu.Unlock()
 	log.Info("link opened", "backend", r.Backend, "parent", r.Parent, "name", r.Name)
-	wruntime.WindowUnminimise(s.ctx)
-	wruntime.WindowShow(s.ctx)
-	wruntime.WindowExecJS(s.ctx, linkJS(r))
+	s.win.UnMinimise()
+	s.win.Show()
+	s.win.ExecJS(linkJS(r))
 }
 
 // pageReady flushes links that arrived while the page was loading.
@@ -124,7 +136,7 @@ func (s *shell) pageReady() {
 	s.pending = nil
 	s.mu.Unlock()
 	for _, r := range links {
-		wruntime.WindowExecJS(s.ctx, linkJS(r))
+		s.win.ExecJS(linkJS(r))
 	}
 }
 
@@ -136,7 +148,7 @@ func (s *shell) watchChanged(log *slog.Logger, c server.Change) {
 	if c.Deleted {
 		title, body = c.Name+" was deleted", "in "+c.Parent
 	}
-	wruntime.WindowExecJS(s.ctx, "window.berglasUI && window.berglasUI.run('watchChanged')")
+	s.win.ExecJS("window.berglasUI && window.berglasUI.run('watchChanged')")
 	s.mu.Lock()
 	if s.saveDir != "" { // self-test: record instead of showing
 		s.notified = append(s.notified, title)
@@ -156,7 +168,7 @@ func (s *shell) notifyChange(log *slog.Logger, id, title, body string) {
 	s.notifyMu.Lock()
 	defer s.notifyMu.Unlock()
 	if s.notify == 0 && !s.notifyReady {
-		if err := wruntime.InitializeNotifications(s.ctx); err != nil {
+		if err := s.notes.ServiceStartup(s.app.Context(), application.ServiceOptions{}); err != nil {
 			log.Warn("notifications unavailable", "err", err)
 			s.notify = -1
 			return
@@ -164,7 +176,7 @@ func (s *shell) notifyChange(log *slog.Logger, id, title, body string) {
 		s.notifyReady = true
 	}
 	if s.notify == 0 {
-		if ok, err := wruntime.RequestNotificationAuthorization(s.ctx); err != nil {
+		if ok, err := s.notes.RequestNotificationAuthorization(); err != nil {
 			log.Warn("notification permission not answered; asked again next time", "err", err)
 			return
 		} else if !ok {
@@ -177,7 +189,7 @@ func (s *shell) notifyChange(log *slog.Logger, id, title, body string) {
 	if s.notify != 1 {
 		return
 	}
-	if err := wruntime.SendNotification(s.ctx, wruntime.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
+	if err := s.notes.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
 		log.Warn("notification failed", "err", err)
 	}
 }
@@ -195,8 +207,7 @@ func (s *shell) OpenURL(u string) error {
 		*s.opened = append(*s.opened, u)
 		return nil
 	}
-	wruntime.BrowserOpenURL(s.ctx, u)
-	return nil
+	return s.app.Browser.OpenURL(u)
 }
 
 func (s *shell) CanAuthenticate() bool { return s.saveDir != "" || canAuthenticate() }
@@ -216,12 +227,16 @@ func (s *shell) SaveFile(name string) (string, error) {
 		s.saved = filepath.Join(s.saveDir, name)
 		return s.saved, nil
 	}
-	return wruntime.SaveFileDialog(s.ctx, wruntime.SaveDialogOptions{
+	// a cancelled dialog gives "", as the core expects
+	d := s.app.Dialog.SaveFile()
+	d.SetOptions(&application.SaveFileDialogOptions{
 		Title:                "Save the secret's value as plain text",
-		DefaultFilename:      name,
+		Filename:             name,
 		CanCreateDirectories: true,
 		ShowHiddenFiles:      true,
+		Window:               s.win,
 	})
+	return d.PromptForSingleSelection()
 }
 
 func run() error {
@@ -307,57 +322,65 @@ func run() error {
 				exit = 1
 			}
 			// let the web view finish the request before the app goes away
-			go func() { time.Sleep(200 * time.Millisecond); wruntime.Quit(sh.ctx) }()
+			go func() { time.Sleep(200 * time.Millisecond); sh.app.Quit() }()
 		})
 	}
 
-	// self-tests run in a fixed 1440x900 window, so the layout they check
-	// doesn't depend on which screen is attached; the app opens maximized
-	startState := options.Maximised
-	if testJS != "" {
-		startState = options.Normal
-	}
-	err = wails.Run(&options.App{
-		Title:     "berglas-ui",
-		Width:     1440,
-		Height:    900,
-		MinWidth:  900,
-		MinHeight: 600,
-		// open filling the screen; Width and Height are the size it restores to
-		WindowStartState: startState,
-		Menu:             appMenu(sh),
-		AssetServer:      &assetserver.Options{Handler: handler},
-		Mac: &mac.Options{
-			// keep the window out of screenshots, recordings and screen shares
-			// (NSWindowSharingNone) unless the config allows it
-			ContentProtection: !cfg.Get().AllowScreenCapture,
-			// berglas-ui:// links (Info.plist registers the scheme)
-			OnUrlOpen: func(u string) { sh.openLink(log, u) },
-			About: &mac.AboutInfo{
-				Title:   "berglas-ui " + version,
-				Message: "A desktop ui for berglas secrets.\nUses your gcloud application-default credentials.",
-			},
-		},
-		OnStartup: func(ctx context.Context) {
-			sh.ctx = ctx
-			api.StartWatcher(ctx, func(c server.Change) { sh.watchChanged(log, c) })
-		},
-		OnDomReady: func(ctx context.Context) {
-			sh.pageReady()
-			if testJS == "" {
-				return
-			}
-			// the test drives the window; a person's input would only throw it off
-			wruntime.WindowSetTitle(ctx, "berglas-ui — self-test running (input is ignored; ⌘Q quits)")
-			wruntime.WindowExecJS(ctx, selftestGuardJS+"\n"+testJS)
-			go func() {
-				time.Sleep(300 * time.Second)
-				fmt.Println("SELFTEST timeout: no report from the web view")
-				exit = 1
-				wruntime.Quit(ctx)
-			}()
-		},
+	app := application.New(application.Options{
+		Name:        "berglas-ui",
+		Description: "Version " + version + "\nA desktop ui for berglas secrets.\nUses your gcloud application-default credentials.",
+		Logger:      log,
+		Assets:      application.AssetOptions{Handler: handler},
+		// closing the window quits, as it always has
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	sh.app = app
+	sh.notes = notifications.New()
+	app.Menu.Set(appMenu(app, sh))
+
+	// self-tests run in a fixed 1440x900 window, so the layout they check
+	// doesn't depend on which screen is attached; the app opens maximised
+	startState := application.WindowStateMaximised
+	if testJS != "" {
+		startState = application.WindowStateNormal
+	}
+	sh.win = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:      "berglas-ui",
+		Width:      1440,
+		Height:     900,
+		MinWidth:   900,
+		MinHeight:  600,
+		StartState: startState,
+		// keep the window out of screenshots, recordings and screen shares
+		// (NSWindowSharingNone) unless the config allows it
+		ContentProtectionEnabled: !cfg.Get().AllowScreenCapture,
+		JS:                       loadRuntimeJS,
+	})
+
+	// berglas-ui:// links (Info.plist registers the scheme)
+	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
+		sh.openLink(log, e.Context().URL())
+	})
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		api.StartWatcher(app.Context(), func(c server.Change) { sh.watchChanged(log, c) })
+	})
+	// the page has loaded (again, after a reload) and can take commands
+	sh.win.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		sh.pageReady()
+		if testJS == "" {
+			return
+		}
+		// the test drives the window; a person's input would only throw it off
+		sh.win.SetTitle("berglas-ui — self-test running (input is ignored; ⌘Q quits)")
+		sh.win.ExecJS(selftestGuardJS + "\n" + testJS)
+		go func() {
+			time.Sleep(300 * time.Second)
+			fmt.Println("SELFTEST timeout: no report from the web view")
+			exit = 1
+			app.Quit()
+		}()
+	})
+	err = app.Run()
 	if err != nil {
 		return err
 	}
@@ -388,57 +411,58 @@ func demoConfig(selftest bool, skin string) string {
 }
 
 // appMenu is the standard mac menu bar. The Edit menu matters: without it,
-// ⌘C, ⌘V, ⌘X, ⌘A and undo do nothing in the app's text fields.
-func appMenu(sh *shell) *menu.Menu {
-	m := menu.NewMenu()
-	m.Append(menu.AppMenu())
-	m.Append(menu.EditMenu())
+// ⌘C, ⌘V, ⌘X, ⌘A and undo do nothing in the app's text fields. The app
+// menu's About shows the app's Name and Description.
+func appMenu(app *application.App, sh *shell) *application.Menu {
+	m := app.Menu.New()
+	m.AddRole(application.AppMenu)
+	m.AddRole(application.EditMenu)
 	// zoom and find run in the page (core/commands.ts), which owns their state
 	// during a self-test the window takes no input (selftest-guard.js), and
 	// these items stay out of its way too; Quit, in the app menu, still works
-	user := func(fn func(*menu.CallbackData)) func(*menu.CallbackData) {
-		return func(cd *menu.CallbackData) {
+	user := func(fn func()) func(*application.Context) {
+		return func(*application.Context) {
 			if sh.saveDir == "" {
-				fn(cd)
+				fn()
 			}
 		}
 	}
-	run := func(cmd string) func(*menu.CallbackData) {
-		return user(func(*menu.CallbackData) {
-			wruntime.WindowExecJS(sh.ctx, "window.berglasUI && window.berglasUI.run('"+cmd+"')")
+	run := func(cmd string) func(*application.Context) {
+		return user(func() {
+			sh.win.ExecJS("window.berglasUI && window.berglasUI.run('" + cmd + "')")
 		})
 	}
-	// Wails' Edit menu is a fixed system menu, so find gets its own
+	item := func(menu *application.Menu, label, accel string, click func(*application.Context)) {
+		it := menu.Add(label).OnClick(click)
+		if accel != "" {
+			it.SetAccelerator(accel)
+		}
+	}
+	// the Edit menu is the system's, so find gets its own
 	find := m.AddSubmenu("Find")
-	find.AddText("Find…", keys.CmdOrCtrl("f"), run("find"))
-	find.AddText("Find Next", keys.CmdOrCtrl("g"), run("findNext"))
-	find.AddText("Find Previous", keys.Combo("g", keys.CmdOrCtrlKey, keys.ShiftKey), run("findPrev"))
+	item(find, "Find…", "CmdOrCtrl+F", run("find"))
+	item(find, "Find Next", "CmdOrCtrl+G", run("findNext"))
+	item(find, "Find Previous", "CmdOrCtrl+Shift+G", run("findPrev"))
 	// ⌘K opens the command palette (core/palette.ts): secrets, sources, actions
 	goMenu := m.AddSubmenu("Go")
-	goMenu.AddText("Go To…", keys.CmdOrCtrl("k"), run("palette"))
-	// Wails' app menu is a fixed system menu too, so Settings… (⌘,) sits here
-	goMenu.AddText("Settings…", keys.CmdOrCtrl(","), run("settings"))
-	goMenu.AddText("Set Up Sources…", nil, run("setup"))
-	goMenu.AddText("Keyboard Shortcuts", nil, run("shortcuts"))
+	item(goMenu, "Go To…", "CmdOrCtrl+K", run("palette"))
+	// Settings… (⌘,) sits here, as it did when the app menu was fixed
+	item(goMenu, "Settings…", "CmdOrCtrl+,", run("settings"))
+	item(goMenu, "Set Up Sources…", "", run("setup"))
+	item(goMenu, "Keyboard Shortcuts", "", run("shortcuts"))
 	goMenu.AddSeparator()
-	goMenu.AddText("Lock", keys.CmdOrCtrl("l"), run("lock"))
+	item(goMenu, "Lock", "CmdOrCtrl+L", run("lock"))
 	view := m.AddSubmenu("View")
 	// the side bar: sources and the secret list (core/hooks/useSidebar.ts)
-	view.AddText("Hide or Show Side Bar", keys.CmdOrCtrl("b"), run("sidebar"))
+	item(view, "Hide or Show Side Bar", "CmdOrCtrl+B", run("sidebar"))
 	view.AddSeparator()
-	view.AddText("Zoom In", keys.CmdOrCtrl("="), run("zoomIn"))
-	view.AddText("Zoom Out", keys.CmdOrCtrl("-"), run("zoomOut"))
-	view.AddText("Actual Size", keys.CmdOrCtrl("0"), run("zoomReset"))
+	item(view, "Zoom In", "CmdOrCtrl+=", run("zoomIn"))
+	item(view, "Zoom Out", "CmdOrCtrl+-", run("zoomOut"))
+	item(view, "Actual Size", "CmdOrCtrl+0", run("zoomReset"))
 	view.AddSeparator()
-	view.AddText("Reload", keys.CmdOrCtrl("r"), user(func(*menu.CallbackData) { wruntime.WindowReloadApp(sh.ctx) }))
-	view.AddText("Toggle Full Screen", keys.Combo("f", keys.CmdOrCtrlKey, keys.ControlKey), user(func(*menu.CallbackData) {
-		if wruntime.WindowIsFullscreen(sh.ctx) {
-			wruntime.WindowUnfullscreen(sh.ctx)
-		} else {
-			wruntime.WindowFullscreen(sh.ctx)
-		}
-	}))
-	m.Append(menu.WindowMenu())
+	item(view, "Reload", "CmdOrCtrl+R", user(func() { sh.win.Reload() }))
+	item(view, "Toggle Full Screen", "CmdOrCtrl+Ctrl+F", user(func() { sh.win.ToggleFullscreen() }))
+	m.AddRole(application.WindowMenu)
 	return m
 }
 
@@ -480,7 +504,7 @@ func withSelftest(next http.Handler, sh *shell, store secrets.Store, done func(r
 			wd, _ := strconv.Atoi(q.Get("w"))
 			ht, _ := strconv.Atoi(q.Get("h"))
 			if wd > 0 && ht > 0 {
-				wruntime.WindowSetSize(sh.ctx, wd, ht)
+				sh.win.SetSize(wd, ht)
 			}
 			return
 		case "/__selftest/progress":

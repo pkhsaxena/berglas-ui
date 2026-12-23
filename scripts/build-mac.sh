@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds dist/berglas-ui.app: the ui and core in a native window (Wails v2).
+# Builds dist/berglas-ui.app: the ui and core in a native window (Wails v3).
 #
 #   scripts/build-mac.sh               this mac's cpu (arm64 or x86_64)
 #   UNIVERSAL=1 scripts/build-mac.sh   one app for Apple silicon and Intel (about twice the size)
@@ -60,6 +60,11 @@ cp "$WORK/berglas-ui" "$APP/Contents/MacOS/berglas-ui"
 # the icon, made from the SVGs next to it: each size drawn from the vector at
 # its exact pixels, with 16, 32 and 64 px drawn on their own pixel grids
 cp "$ROOT/core/cmd/berglas-ui-desktop/icon/berglas-ui.icns" "$APP/Contents/Resources/berglas-ui.icns"
+# what the app is, under the version in About berglas-ui: macOS's standard
+# About panel shows a Credits.rtf it finds in Resources
+cat > "$APP/Contents/Resources/Credits.rtf" <<'RTF'
+{\rtf1\ansi\deff0{\fonttbl{\f0\fnil .AppleSystemUIFont;}}\f0\fs22\qc A desktop ui for berglas secrets.\line Uses your gcloud application-default credentials.}
+RTF
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

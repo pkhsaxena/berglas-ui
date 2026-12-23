@@ -338,7 +338,7 @@ The ui also keeps `favorites`, `recent` and `watch` here (source and name only).
 
 ### mac app
 
-The same ui and core in a native window (Wails v2, the system's WKWebView), so no browser and
+The same ui and core in a native window (Wails v3, the system's WKWebView), so no browser and
 no port: the web view hands requests to Go in-process. It reads the same
 `~/.berglas-ui/config.yaml` and the same gcloud credentials, and finds them when started from
 Finder. Building it: [releases](#releases).
