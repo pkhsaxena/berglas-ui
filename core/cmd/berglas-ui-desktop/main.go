@@ -348,6 +348,10 @@ func run() error {
 		// (NSWindowSharingNone) unless the config allows it
 		ContentProtectionEnabled: !cfg.Get().AllowScreenCapture,
 		JS:                       loadRuntimeJS,
+		// a self-test window stays in front: WebKit slows the timers of a hidden
+		// page (covered or minimised) to about once a second, and a run that
+		// takes ~50 s in front can take ~280 s, near the 300 s timeout
+		AlwaysOnTop: testJS != "",
 	})
 
 	// The app opens filling the screen; Width and Height are the size it
