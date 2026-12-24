@@ -1,14 +1,13 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { type Ref, refString } from '../../../core/api'
-import { type KeyChange, matchAgainst } from '../../../core/diff'
-import { looksLikeEnv } from '../../../core/envfile'
 import { pastedSummary, type useEditor } from '../../../core/hooks/useEditor'
+import { useEditorScreen } from '../../../core/hooks/useEditorScreen'
 import { useKeyInput } from '../../../core/hooks/useKeyInput'
 import { useValueField } from '../../../core/hooks/useValueField'
 import type { Pinned } from '../../../core/hooks/usePinned'
-import { type Section, sortEnv } from '../../../core/envsort'
-import { CONFIRM_WORD, typedConfirm, protectedFor, readOnlyFor, useSettings } from '../../../core/settings'
+import { CONFIRM_WORD } from '../../../core/settings'
 import type { EnvTone } from '../../../core/envtone'
+import type { PinMark } from '../../../core/views/editor'
 import { ConfirmName } from './ConfirmName'
 import { EnvBanner, EnvTag } from './EnvMarks'
 import { DiffView } from './DiffView'
@@ -38,9 +37,6 @@ function KeyInput({ k, rename, mark }: { k: string; rename: (key: string) => str
   )
 }
 
-// a section's id in the picker: its header line, or '-' for the no-section group
-const sectionValue = (x: Section) => (x.header[0]?.raw ?? '-')
-
 type Props = {
   base: Ref
   ed: ReturnType<typeof useEditor>
@@ -53,20 +49,10 @@ type Props = {
 }
 
 export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
-  const [newKey, setNewKey] = useState('')
-  const [newValue, setNewValue] = useState('')
   const addForm = useRef<HTMLFormElement>(null)
-  const markOf = (key: string, value: string) => (ed.isNewKey(key) ? 'new' : ed.isChangedKey(key, value) ? 'changed' : null)
-  const [addErr, setAddErr] = useState('')
-  const [typed, setTyped] = useState('')
-  // a typed confirm is for the review it was typed in: back to edit, a reapply or a new draft asks again
-  useEffect(() => {
-    if (ed.phase !== 'review' && ed.phase !== 'saving') setTyped('')
-  }, [ed.phase])
-  const [section, setSection] = useState('') // '' = end of file
-  const { envOrder } = useSettings()
-  const isProtected = protectedFor(useSettings(), base)
-  const readOnly = readOnlyFor(useSettings(), base)
+  const v = useEditorScreen(base, ed, pinned, tone)
+  const { envOrder, isProtected, readOnly, markOf, pin: vs } = v
+  const f = v.addForm
 
   if (ed.phase === 'idle') return null
   if (ed.phase === 'loading') {
@@ -79,50 +65,37 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
   }
 
   const target = refString({ ...base, version: undefined })
-  const envAvailable = looksLikeEnv(ed.draft)
+  const envAvailable = v.envAvailable
   // sections a new key can go into, named by their header ("Server") or "no section"
-  const sections = envAvailable
-    ? sortEnv(ed.draft).sections.map((x) => ({ value: sectionValue(x), label: x.title ? `# ${x.title}` : 'no section' }))
-    : []
-  const ref = pinned?.value?.env && pinned.value.text !== null ? pinned.value.text : null
-  const vs = ref !== null && envAvailable ? matchAgainst(ed.draft, ref) : null
+  const sections = v.sections.map((x) => ({ value: x.value, label: x.title ? `# ${x.title}` : 'no section' }))
 
   // how one key compares with the pinned secret: = same, ≠ differs (with a
   // one-click copy of the pinned value), + only in this secret
-  const pinMark = (c: KeyChange | undefined, line: number) => {
+  const pinMark = (c: PinMark | null, line: number) => {
     if (!c) return null
     if (c.kind === 'same') return <span className="t-function" title="same as pinned">=</span>
-    if (c.kind === 'removed') return <span className="muted" title="not in the pinned secret">+ only here</span>
-    if (c.kind === 'changed')
-      return (
-        <>
-          {c.quotesOnly ? (
-            <span className="muted" title={`same value, only the quotes differ (pinned: ${c.after})`}>
-              ≈ quotes{' '}
-            </span>
-          ) : (
-            <span className="t-keyword" title="differs from pinned">
-              ≠{' '}
-            </span>
-          )}
-          <button className="link" onClick={() => ed.edits.setLineValue(line, c.after)} title={`set to the pinned value`}>
-            use pinned
-          </button>
-        </>
-      )
-    return null
+    if (c.kind === 'onlyHere') return <span className="muted" title="not in the pinned secret">+ only here</span>
+    return (
+      <>
+        {c.quotesOnly ? (
+          <span className="muted" title={`same value, only the quotes differ (pinned: ${c.pinned})`}>
+            ≈ quotes{' '}
+          </span>
+        ) : (
+          <span className="t-keyword" title="differs from pinned">
+            ≠{' '}
+          </span>
+        )}
+        <button className="link" onClick={() => ed.edits.setLineValue(line, c.pinned)} title={`set to the pinned value`}>
+          use pinned
+        </button>
+      </>
+    )
   }
 
   const add = (e: React.FormEvent) => {
     e.preventDefault()
-    // the section is chosen by name and resolved now, since line numbers move as the draft changes
-    const target = section ? sortEnv(ed.draft).sections.find((x) => sectionValue(x) === section) : undefined
-    const msg = ed.edits.addKey(newKey, newValue, target?.lastKeyIndex)
-    setAddErr(msg)
-    if (!msg) {
-      setNewKey('')
-      setNewValue('')
-    }
+    f.submit()
   }
 
   return (
@@ -160,12 +133,12 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
               </span>
             </div>
             {vs && (
-              <div className={vs.matches || vs.matchesUnquoted ? 't-function' : 'muted small'}>
-                {vs.matches
-                  ? `✓ matches pinned ${pinned!.ref.name} exactly`
-                  : vs.matchesUnquoted
-                    ? `✓ matches pinned ${pinned!.ref.name} apart from quoting on ${vs.quotesOnly} key${vs.quotesOnly === 1 ? '' : 's'} (≈)`
-                    : `# vs pinned ${pinned!.ref.name}: ${vs.differ - vs.quotesOnly} differ${vs.quotesOnly ? ` · ${vs.quotesOnly} only by quotes` : ''} · ${vs.missing.length} missing · ${vs.extra} only here`}
+              <div className={vs.summary.kind !== 'differs' ? 't-function' : 'muted small'}>
+                {vs.summary.kind === 'exact'
+                  ? `✓ matches pinned ${vs.name} exactly`
+                  : vs.summary.kind === 'unquoted'
+                    ? `✓ matches pinned ${vs.name} apart from quoting on ${vs.summary.keys} key${vs.summary.keys === 1 ? '' : 's'} (≈)`
+                    : `# vs pinned ${vs.name}: ${vs.summary.differ} differ${vs.summary.quotesOnly ? ` · ${vs.summary.quotesOnly} only by quotes` : ''} · ${vs.summary.missing} missing · ${vs.summary.extra} only here`}
               </div>
             )}
 
@@ -192,7 +165,7 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
                       <tr>
                         <th>key</th>
                         <th>value</th>
-                        {vs && <th title={`compared with pinned ${pinned!.ref.name}`}>pinned</th>}
+                        {vs && <th title={`compared with pinned ${vs.name}`}>pinned</th>}
                         <th />
                       </tr>
                     </thead>
@@ -230,7 +203,7 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
                           <td style={{ width: '100%' }}>
                             <ValueField label={`value of ${l.key}`} value={l.value} onChange={(v) => ed.edits.setLineValue(i, v)} />
                           </td>
-                          {vs && <td style={{ whiteSpace: 'nowrap' }}>{pinMark(vs.byKey.get(l.key), i)}</td>}
+                          {vs && <td style={{ whiteSpace: 'nowrap' }}>{pinMark(vs.markFor(l.key), i)}</td>}
                           <td>
                             <button className="link" onClick={() => ed.edits.removeLine(i)} aria-label={`remove ${l.key}`}>
                               remove
@@ -266,19 +239,19 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
                   </div>
                 )}
                 <form className="row" onSubmit={add} ref={addForm}>
-                  <input aria-label="new key" placeholder="NEW_KEY" value={newKey} onChange={(e) => setNewKey(e.target.value)} spellCheck={false} autoComplete="off" style={{ flex: '0 1 22ch' }} />
+                  <input aria-label="new key" placeholder="NEW_KEY" value={f.key} onChange={(e) => f.setKey(e.target.value)} spellCheck={false} autoComplete="off" style={{ flex: '0 1 22ch' }} />
                   <span className="new-value">
-                    <ValueField label="new value" placeholder="value" value={newValue} onChange={setNewValue} onEnter={() => addForm.current?.requestSubmit()} />
+                    <ValueField label="new value" placeholder="value" value={f.value} onChange={f.setValue} onEnter={() => addForm.current?.requestSubmit()} />
                   </span>
                   {sections.length > 0 && (
                     <label className="muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                       in
-                      <Select ariaLabel="section for the new key" value={section} options={[{ value: '', label: 'end of file' }, ...sections]} onChange={setSection} />
+                      <Select ariaLabel="section for the new key" value={f.section} options={[{ value: '', label: 'end of file' }, ...sections]} onChange={f.setSection} />
                     </label>
                   )}
                   <button type="submit">add key</button>
                   <span role="alert" className="t-error">
-                    {addErr}
+                    {f.error}
                   </span>
                 </form>
               </div>
@@ -334,17 +307,17 @@ export function Editor({ base, ed, pinned, titleTabs, tone = null }: Props) {
             )}
             <EnvWarnings warnings={ed.warnings} />
             <DiffView diff={ed.diff} />
-            {isProtected && (
-              <ConfirmName name={base.name} word={CONFIRM_WORD} value={typed} onChange={setTyped} why="this name is protected by config." />
+            {v.confirm && (
+              <ConfirmName name={base.name} word={CONFIRM_WORD} value={v.typed.value} onChange={v.typed.set} why={v.confirm.prod ? 'this is a protected production secret.' : 'this name is protected by config.'} />
             )}
             <div className="row">
               <button
-                className={tone === 'prod' ? 'primary prod' : 'primary'}
+                className={v.save.prod ? 'primary prod' : 'primary'}
                 onClick={() => ed.save(isProtected ? base.name : undefined)}
-                disabled={readOnly || ed.phase === 'saving' || (isProtected && !typedConfirm(typed))}
+                disabled={!v.save.enabled}
                 title={readOnly ? 'read-only by config: the core refuses writes to this source' : undefined}
               >
-                {ed.phase === 'saving' ? 'saving…' : tone === 'prod' ? `save to production — ${target}` : `save to ${target}`}
+                {v.save.saving ? 'saving…' : v.save.prod ? `save to production — ${target}` : `save to ${target}`}
               </button>
               <button onClick={ed.backToEdit} disabled={ed.phase === 'saving'}>
                 back to edit
