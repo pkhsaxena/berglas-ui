@@ -708,7 +708,8 @@
         setField('new value', '1')
         await press(['add key'])
       }
-      const tail = [...document.querySelectorAll('.right tbody tr')].slice(-2).map((r) => r.querySelector('textarea.key-input')?.value)
+      // removed keys are listed after them (here LOG_LEVEL, renamed away above), so they are left out
+      const tail = [...document.querySelectorAll('.right tbody tr:not(.env-removed)')].slice(-2).map((r) => r.querySelector('textarea.key-input')?.value)
       const newSorted = JSON.stringify(tail) === JSON.stringify(['AA_SELFTEST', 'ZZ_SELFTEST'])
 
       // the review shows the rename; cancel, so nothing is written
@@ -718,7 +719,9 @@
       await press(['cancel'])
       const unchanged = (await readSecret('payments-dev-env')) === before
       const checks = { 'keys editable': editable, 'enter renames': renamed, 'renamed key marked new': marked, 'esc puts it back': escBack, 'bad name refused with reason': badRefused, 'leaving restores the name': blurBack, 'taken name refused': takenRefused, 'long value wraps, capped at 3 lines': wraps, 'enter adds no line break': noBreak, 'new keys sorted': newSorted, 'review shows the rename': reviewed, 'nothing written': unchanged }
-      return [Object.values(checks).every(Boolean), Object.entries(checks).map(([k, v]) => `${k} ${v}`).join(', ')]
+      // key names are fine to show: they are the demo's and the test's own, never values
+      const sortedWhy = newSorted ? '' : ` (last two rows: ${tail.join(', ')})`
+      return [Object.values(checks).every(Boolean), Object.entries(checks).map(([k, v]) => `${k} ${v}${k === 'new keys sorted' ? sortedWhy : ''}`).join(', ')]
     })
     await step('edit: pasted KEY=value lines become keys, marked new or changed; a long key name wraps and keeps the value column; a PEM value spans lines, quoted; nothing saved', async () => {
       await openSecret('payments-dev-env')
