@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Ref } from '../api'
 import type { EnvTone } from '../envtone'
 import { protectedFor, readOnlyFor, useSettings } from '../settings'
@@ -15,10 +15,13 @@ export function useEditorScreen(base: Ref, ed: ReturnType<typeof useEditor>, pin
   const isProtected = protectedFor(settings, base)
   const readOnly = readOnlyFor(settings, base)
 
+  // reset while rendering when the phase changes, not in an effect, so a stale confirm never shows for a frame
   const [typed, setTyped] = useState('')
-  useEffect(() => {
+  const [phase, setPhase] = useState(ed.phase)
+  if (ed.phase !== phase) {
+    setPhase(ed.phase)
     if (!keepsTyped(ed.phase)) setTyped('')
-  }, [ed.phase])
+  }
 
   const [newKey, setNewKey] = useState('')
   const [newValue, setNewValue] = useState('')
