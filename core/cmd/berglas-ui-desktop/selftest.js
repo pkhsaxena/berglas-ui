@@ -191,7 +191,7 @@
     await idle()
     const z = document.documentElement.style.zoom
     const side = getComputedStyle(document.querySelector('.layout > .side-col')).display
-    check('zoom out reaches 60% and switches to the wide layout', z === '0.6' && side !== 'none' && document.getElementById('root').dataset.width === 'wide' && document.scrollingElement.scrollHeight <= innerHeight + 1, `zoom ${z}, side column ${side}`)
+    check('zoom out reaches 60% and switches to the wide layout', z === '0.6' && side !== 'none' && document.getElementById('root').dataset.width === 'wide' && document.scrollingElement.scrollHeight <= innerHeight + 1, `zoom ${z}, side column ${side}, window ${innerWidth}x${innerHeight} at 60% (wide needs 1900 css px across)`)
     window.berglasUI.run('zoomReset')
     await idle()
     check('actual size resets zoom', document.documentElement.style.zoom === '', document.documentElement.style.zoom || '100%')

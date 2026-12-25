@@ -39,7 +39,10 @@
     const an = line.getAnimations()[0]
     return `credit bar bottom ${Math.round(bar.getBoundingClientRect().bottom)}, line bottom ${Math.round(line.getBoundingClientRect().bottom)} (${an ? `${an.playState} at ${Math.round(an.currentTime ?? 0)} ms` : 'not animating'}), transform ${cs(line).transform}`
   }
-  const checks = [{ name: 'viewport', ok: true, detail: `${innerWidth}x${innerHeight}; ${credit()}` }, ...measure('start')]
+  // the app asks for a 1440x900 window; macOS shrinks it on a smaller screen
+  // (a GitHub Mac runner can be 1024x768), and the layouts checked here and
+  // in selftest.js assume the full size
+  const checks = [{ name: 'viewport', ok: innerWidth >= 1440 && innerHeight >= 900, detail: `${innerWidth}x${innerHeight} (wants 1440x900); ${credit()}` }, ...measure('start')]
   document.querySelector('.rowbtn[aria-label="payments-dev-env"]')?.click()
   await wait(600)
   checks.push(...measure('secret open'))
