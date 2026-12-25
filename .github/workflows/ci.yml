@@ -35,6 +35,7 @@ jobs:
       ui: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ui == 'true' }}
       core: ${{ github.event_name != 'pull_request' || steps.filter.outputs.core == 'true' }}
       docker: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docker == 'true' }}
+      app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -47,6 +48,12 @@ jobs:
             core:
               - .github/workflows/ci.yml
               - 'core/**'
+            app:
+              - .github/workflows/ci.yml
+              - 'core/**'
+              - 'ui/**'
+              - scripts/build-mac.sh
+              - scripts/selftest-ci.sh
             docker:
               - .github/workflows/ci.yml
               - '.dockerignore'
@@ -178,6 +185,57 @@ jobs:
           CGO_LDFLAGS: -framework UniformTypeIdentifiers
           MACOSX_DEPLOYMENT_TARGET: "13.0" # the oldest Go 1.27 supports
         run: go build -trimpath -tags desktop,production -o "$RUNNER_TEMP/berglas-ui" ./cmd/berglas-ui-desktop
+
+  # the in-window self-tests (full and layout, every skin) on the built app.
+  # The runner image matters for a GUI test, so it is pinned, not -latest:
+  # docs/research/github-macos-runners-gui.md
+  selftest:
+    name: mac app (self-test)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - name: build the app
+        run: scripts/build-mac.sh
+      # what a failure needs to be read: macOS version, display, sleep settings
+      - name: runner details
+        run: |
+          sw_vers
+          system_profiler SPDisplaysDataType
+          pmset -g
+          defaults -currentHost read com.apple.screensaver idleTime || echo "screensaver idle time: not set"
+      # pop-ups that could cover the window or take focus (the list Electron's CI uses)
+      - name: clear pop-ups
+        run: |
+          sudo killall 'Setup Assistant' || true
+          defaults write com.apple.CrashReporter DialogType server
+          defaults write dev.berglas-ui.desktop ApplePersistenceIgnoreState YES
+      - name: self-tests
+        timeout-minutes: 26 # four runs; each is killed after 6 minutes at most
+        env:
+          SELFTEST_LOGS: ${{ runner.temp }}/selftest-logs
+        run: scripts/selftest-ci.sh
+      - name: keep the self-test logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: selftest-logs
+          path: ${{ runner.temp }}/selftest-logs
+          retention-days: 7
 
   docker:
     name: docker image (build)
