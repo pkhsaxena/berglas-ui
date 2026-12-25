@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -241,6 +242,17 @@ func (s *shell) SaveFile(name string) (string, error) {
 
 func run() error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// Run when the app ends. Wails v3 on macOS ends the process inside Quit
+	// ([NSApp terminate:]) and Run doesn't return then, so deferred calls
+	// would never run: these also run from PostShutdown (once either way).
+	var cleanups []func()
+	cleanup := func() {
+		for _, f := range cleanups {
+			f()
+		}
+		cleanups = nil
+	}
+	defer cleanup()
 	demo := os.Getenv("BERGLAS_UI_DEMO") == "1"
 	selftest := os.Getenv("BERGLAS_UI_SELFTEST")
 	var testJS string
@@ -269,7 +281,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("make a demo config: %w", err)
 		}
-		defer os.RemoveAll(dir)
+		cleanups = append(cleanups, func() { _ = os.RemoveAll(dir) })
 		configPath = filepath.Join(dir, "config.yaml")
 		if err := os.WriteFile(configPath, []byte(demoConfig(testJS == selftestJS, os.Getenv("BERGLAS_UI_SKIN"))), 0o600); err != nil {
 			return fmt.Errorf("write the demo config: %w", err)
@@ -309,17 +321,18 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		defer os.RemoveAll(dir)
+		cleanups = append(cleanups, func() { _ = os.RemoveAll(dir) })
 		sh.saveDir = dir
 	}
 	handler := api.DesktopHandler(sh)
 
-	exit := 0
+	// 1 once a self-test fails or times out: the process's exit code
+	var exit atomic.Int32
 	if testJS != "" {
 		handler = withSelftest(handler, sh, store, func(report []byte, ok bool) {
 			fmt.Printf("SELFTEST %s\n", report)
 			if !ok {
-				exit = 1
+				exit.Store(1)
 			}
 			// let the web view finish the request before the app goes away
 			go func() { time.Sleep(200 * time.Millisecond); sh.app.Quit() }()
@@ -333,6 +346,15 @@ func run() error {
 		Assets:      application.AssetOptions{Handler: handler},
 		// closing the window quits, as it always has
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// on macOS the process ends right after this, with exit code 0
+		// unless it is ended here (see cleanups)
+		PostShutdown: func() {
+			cleanup()
+			if exit.Load() != 0 {
+				fmt.Fprintln(os.Stderr, "error: self-test failed")
+				os.Exit(1)
+			}
+		},
 	})
 	sh.app = app
 	sh.notes = notifications.New()
@@ -384,7 +406,7 @@ func run() error {
 		go func() {
 			time.Sleep(300 * time.Second)
 			fmt.Println("SELFTEST timeout: no report from the web view")
-			exit = 1
+			exit.Store(1)
 			app.Quit()
 		}()
 	})
@@ -392,8 +414,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if exit != 0 {
-		// returned, not os.Exit, so the deferred cleanup (the demo config) runs
+	if exit.Load() != 0 {
 		return fmt.Errorf("self-test failed")
 	}
 	return nil

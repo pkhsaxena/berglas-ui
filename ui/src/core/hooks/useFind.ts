@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { onCommand } from '../commands'
 import { clearPaint, findRanges, isMark, paint, reveal } from '../find'
 
@@ -99,7 +99,10 @@ export function useFind() {
     clearPaint()
   }, [])
 
-  useEffect(() => {
+  // registered in a layout effect, in the same commit that opens or closes the
+  // find bar: with useEffect a command that came in between (the mac app's menu)
+  // still saw the old `open`, and opened the bar instead of stepping
+  useLayoutEffect(() => {
     const offs = [onCommand('find', show), onCommand('findNext', () => (open ? step(1) : show())), onCommand('findPrev', () => (open ? step(-1) : show()))]
     return () => offs.forEach((off) => off())
   }, [show, step, open])

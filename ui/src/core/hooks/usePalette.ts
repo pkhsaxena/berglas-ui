@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { onCommand } from '../commands'
 import { claim, useOverlay } from '../overlays'
 import { type PaletteItem, rankItems } from '../palette'
@@ -27,9 +27,12 @@ export function usePalette(getItems: () => PaletteItem[]) {
   const close = useCallback(() => setOpen(false), [])
   useOverlay('palette', 'panel', open, { close })
 
-  useEffect(() => onCommand('palette', () => (open ? close() : show())), [open, show, close])
+  // registered in a layout effect, in the same commit that shows or hides the
+  // palette: with useEffect a command that came in between (the mac app's menu)
+  // still saw the old `open`, and closed an already-closed palette
+  useLayoutEffect(() => onCommand('palette', () => (open ? close() : show())), [open, show, close])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
