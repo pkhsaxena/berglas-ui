@@ -218,22 +218,13 @@ jobs:
           system_profiler SPDisplaysDataType
           pmset -g
           defaults -currentHost read com.apple.screensaver idleTime || echo "screensaver idle time: not set"
-      # the self-tests ask for a 1440x900 window and macOS shrinks it to fit the
-      # screen, which can be 1024x768 here; Anka machines ship a tool that
-      # changes it (docs/research/github-macos-runners-gui.md, 2c)
+      # the self-tests ask for a 1440x900 window; macOS shrinks it to fit the
+      # screen, 1024x768 here (Anka's change_res can't change it: "Operation
+      # not permitted"), and the self-tests hold at either size
       - name: screen size
         run: |
           # shellcheck disable=SC2016 # the $ and ${} are JavaScript, not shell
-          screen() { osascript -l JavaScript -e 'ObjC.import("AppKit"); const f = $.NSScreen.mainScreen.frame; `${f.size.width}x${f.size.height}`'; }
-          echo "screen before: $(screen)"
-          res="/Library/Application Support/Veertu/Anka/addons/change_res"
-          if [ -x "$res" ]; then
-            sudo "$res" 1920x1080x32@30 || echo "::warning::change_res failed"
-            sleep 2
-          else
-            echo "::warning::no Anka change_res on this runner, the screen keeps its size"
-          fi
-          echo "screen after: $(screen)"
+          osascript -l JavaScript -e 'ObjC.import("AppKit"); const f = $.NSScreen.mainScreen.frame; `screen: ${f.size.width}x${f.size.height}`'
       # pop-ups that could cover the window or take focus (the list Electron's CI uses)
       - name: clear pop-ups
         run: |
