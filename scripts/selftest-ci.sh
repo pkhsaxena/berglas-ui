@@ -27,13 +27,17 @@ mkdir -p "$LOGS"
 run() { # run <name> <mode> <skin>
   BERGLAS_UI_DEMO=1 BERGLAS_UI_SELFTEST=$2 BERGLAS_UI_SKIN=$3 "$BIN" >"$LOGS/$1.out" 2>"$LOGS/$1.err" &
   local pid=$!
+  # the sleep is killed with the watchdog: left behind, it would hold this
+  # script's output open for the rest of LIMIT after the script ends
   (
-    sleep "$LIMIT"
+    sleep "$LIMIT" &
+    trap 'kill $! 2>/dev/null; exit 0' TERM
+    wait $!
     if kill -0 "$pid" 2>/dev/null; then
       screencapture -x "$LOGS/$1-hung.png" 2>/dev/null
       kill "$pid"
     fi
-  ) &
+  ) >/dev/null 2>&1 &
   local watch=$!
   wait "$pid"
   local rc=$?
