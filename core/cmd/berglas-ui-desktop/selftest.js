@@ -61,6 +61,17 @@
     fetch('/__selftest/progress?step=' + encodeURIComponent(`idle: never settled in ${max} ms (${inflight} requests in flight; last change: ${lastWhat})`)).catch(() => {})
     return false
   }
+  // zooms out a step at a time, as the View menu's Zoom Out does, until the
+  // wide layout turns on or zoom is at its 50% floor; returns the zoom. How far
+  // it takes depends on the window, which macOS shrinks to fit the screen (a
+  // GitHub Mac runner's is 1024x768)
+  const zoomOutToWide = async () => {
+    for (let i = 0; i < 6 && document.getElementById('root').dataset.width !== 'wide'; i++) {
+      window.berglasUI.run('zoomOut')
+      await idle()
+    }
+    return document.documentElement.style.zoom || '1'
+  }
   // the condition's value once it is truthy, or its last value after `max` ms
   const waitFor = async (cond, max = 5000) => {
     const start = performance.now()
@@ -187,11 +198,9 @@
     }
 
     // zoom, the way the View menu does it: zoomed out far enough, the wide layout
-    for (let i = 0; i < 5; i++) window.berglasUI.run('zoomOut') // 100 → 90 → 80 → 75 → 67 → 60
-    await idle()
-    const z = document.documentElement.style.zoom
+    const z = await zoomOutToWide()
     const side = getComputedStyle(document.querySelector('.layout > .side-col')).display
-    check('zoom out reaches 60% and switches to the wide layout', z === '0.6' && side !== 'none' && document.getElementById('root').dataset.width === 'wide' && document.scrollingElement.scrollHeight <= innerHeight + 1, `zoom ${z}, side column ${side}, window ${innerWidth}x${innerHeight} at 60% (wide needs 1900 css px across)`)
+    check('zoom out reaches the wide layout', z !== '1' && side !== 'none' && document.getElementById('root').dataset.width === 'wide' && document.scrollingElement.scrollHeight <= innerHeight + 1, `zoom ${z}, side column ${side}, window ${innerWidth}x${innerHeight} (wide needs 1900 css px across)`)
     window.berglasUI.run('zoomReset')
     await idle()
     check('actual size resets zoom', document.documentElement.style.zoom === '', document.documentElement.style.zoom || '100%')
@@ -1014,8 +1023,7 @@
     })
 
     await step('drift zoomed out: the side matrix has a Drift toggle (the view tabs are hidden)', async () => {
-      for (let i = 0; i < 5; i++) window.berglasUI.run('zoomOut')
-      await idle()
+      await zoomOutToWide()
       const wide = document.getElementById('root').dataset.width === 'wide'
       const tabsHidden = ![...document.querySelectorAll('[role=tab]')].some((t) => vis(t) && norm(t.textContent) === 'drift')
       const toggle = [...document.querySelectorAll('.side-col .matrix-pane button')].find((b) => vis(b) && norm(b.textContent) === 'drift')
