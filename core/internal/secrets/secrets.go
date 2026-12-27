@@ -607,3 +607,28 @@ func (s *Service) Resolve(ctx context.Context, ref string) ([]byte, error) {
 	}
 	return c.Resolve(ctx, ref)
 }
+
+// ParseRef turns a berglas:// or sm:// reference into a Ref; a #generation
+// or #version suffix becomes its Version. A reference with a ?destination=
+// file parameter would have berglas write the value to disk, so those are
+// refused.
+func ParseRef(ref string) (Ref, error) {
+	if !berglas.IsReference(ref) {
+		return Ref{}, fmt.Errorf("%w: not a berglas:// or sm:// reference", ErrInvalid)
+	}
+	p, err := berglas.ParseReference(ref)
+	if err != nil {
+		return Ref{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if p.Filepath() != "" {
+		return Ref{}, fmt.Errorf("%w: references with a destination file are not supported here", ErrInvalid)
+	}
+	if p.Type() == berglas.ReferenceTypeStorage {
+		r := Ref{Backend: Storage, Parent: p.Bucket(), Name: p.Object()}
+		if g := p.Generation(); g != 0 {
+			r.Version = strconv.FormatInt(g, 10)
+		}
+		return r, nil
+	}
+	return Ref{Backend: SecretManager, Parent: p.Project(), Name: p.Name(), Version: p.Version()}, nil
+}
