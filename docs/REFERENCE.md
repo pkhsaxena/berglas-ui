@@ -359,6 +359,8 @@ Finder. Building it: [releases](#releases).
   step and then `SELFTEST [...]`, and quits. It writes secrets, so it only runs with the demo
   store, and it overwrites the clipboard. `BERGLAS_UI_SELFTEST=status` only checks that
   credentials are found; `layout` reports whether the page itself can scroll in the window.
+  CI runs full and layout on every skin with `scripts/selftest-ci.sh` (the "mac app
+  (self-test)" job); run the same script locally after `scripts/build-mac.sh`.
 
 ### ui development
 

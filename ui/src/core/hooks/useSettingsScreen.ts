@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigPatch } from '../api'
 import { onCommand } from '../commands'
 import { claim, useOverlay } from '../overlays'
@@ -138,9 +138,12 @@ export function useSettingsScreen(h: SettingsHost) {
     setOpen(false)
   }
 
-  useEffect(() => onCommand('settings', () => (open ? close() : show())), [open, show, close])
+  // registered in a layout effect, in the same commit that shows or hides the
+  // screen: with useEffect a command that came in between (the mac app's menu)
+  // still saw the old `open`, and closed an already-closed screen
+  useLayoutEffect(() => onCommand('settings', () => (open ? close() : show())), [open, show, close])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === ',') {
         e.preventDefault()
@@ -158,7 +161,7 @@ export function useSettingsScreen(h: SettingsHost) {
 
   // while the screen is open, Find (⌘F, the mac app's Find menu) is its own
   // search box, not the window-wide find bar; next / previous do nothing
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const focusSearch = () => {
       searchRef.current?.focus()
