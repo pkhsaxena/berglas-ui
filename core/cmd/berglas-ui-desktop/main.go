@@ -201,7 +201,7 @@ func (s *shell) SetClipboard(text string) error {
 	return setClipboard(text, s.universal != nil && s.universal())
 }
 
-func (s *shell) ClipboardText() (string, error) { return clipboardText(), nil }
+func (s *shell) ClipboardText() (string, error) { return clipboardText() }
 
 func (s *shell) OpenURL(u string) error {
 	if s.opened != nil {

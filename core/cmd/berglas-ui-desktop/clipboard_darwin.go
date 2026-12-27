@@ -74,13 +74,13 @@ func setClipboard(text string, universal bool) error {
 }
 
 // clipboardText is the clipboard's text, "" when it holds none.
-func clipboardText() string {
+func clipboardText() (string, error) {
 	cs := C.getClip()
 	if cs == nil {
-		return ""
+		return "", nil
 	}
 	defer C.free(unsafe.Pointer(cs))
-	return C.GoString(cs)
+	return C.GoString(cs), nil
 }
 
 // clipboardTypes lists what the clipboard holds (its pasteboard types).
