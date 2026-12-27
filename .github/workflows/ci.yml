@@ -45,6 +45,8 @@ jobs:
             ui:
               - .github/workflows/ci.yml
               - 'ui/**'
+              # ui/src/skins/features.test.ts checks FEATURES.md against them
+              - 'core/cmd/berglas-ui-desktop/selftest*.js'
             core:
               - .github/workflows/ci.yml
               - 'core/**'
