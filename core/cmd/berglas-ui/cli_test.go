@@ -353,3 +353,63 @@ func TestExecProgramNotFound(t *testing.T) {
 		t.Fatalf("exit %d %s", code, h.errb.String())
 	}
 }
+
+func TestTerminalHintKeepsTheFlags(t *testing.T) {
+	h := newHarness(t)
+	h.c.stdoutTTY = true
+	if code := h.run("env", "-config", "/tmp/my dir/config.yaml", "-allow-protected", "app-prod-env", "-only", "DB_PASS"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.errb.String())
+	}
+	want := `eval "$(berglas-ui env -config '/tmp/my dir/config.yaml' -allow-protected app-prod-env -only DB_PASS)"`
+	if !strings.Contains(h.errb.String(), want) {
+		t.Fatalf("hint:\n%s\nwant %s", h.errb.String(), want)
+	}
+	h.c.getenv = func(k string) string { return map[string]string{"SHELL": "/usr/local/bin/fish"}[k] }
+	if code := h.run("env", "app-dev-env"); code != 0 || !strings.Contains(h.errb.String(), "berglas-ui env app-dev-env | source") {
+		t.Fatalf("fish hint: exit %d %s", code, h.errb.String())
+	}
+}
+
+func TestKeysNeedNoShell(t *testing.T) {
+	h := newHarness(t)
+	h.c.getenv = func(k string) string { return map[string]string{"SHELL": "/usr/bin/nu"}[k] }
+	if code := h.run("env", "-keys", "worker-env"); code != 0 || h.out.String() != "QUEUE\n" {
+		t.Fatalf("exit %d %q %s", code, h.out.String(), h.errb.String())
+	}
+}
+
+func TestShellFlagTakesWhatSHELLDoes(t *testing.T) {
+	h := newHarness(t)
+	for _, sh := range []string{"ksh", "dash"} {
+		if code := h.run("env", "-shell", sh, "worker-env"); code != 0 || h.out.String() != "export QUEUE='worker-v'\n" {
+			t.Errorf("-shell %s: exit %d %q %s", sh, code, h.out.String(), h.errb.String())
+		}
+	}
+}
+
+func TestMissingKeysAreSorted(t *testing.T) {
+	h := newHarness(t)
+	for range 5 {
+		if code := h.run("env", "-only", "ZZ,AA,MM", "worker-env"); code != 1 || !strings.Contains(h.errb.String(), "no key AA, MM, ZZ") {
+			t.Fatalf("exit %d %s", code, h.errb.String())
+		}
+	}
+}
+
+func TestEnvCommentAfterSpacedEquals(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.store.Create(context.Background(), secrets.CreateInput{Backend: secrets.SecretManager, Parent: "demo-project", Name: "comment-env", Plaintext: []byte("A= # a note\nB=#hash\n")}); err != nil {
+		t.Fatal(err)
+	}
+	if code := h.run("env", "comment-env"); code != 0 || h.out.String() != "export A=''\nexport B='#hash'\n" {
+		t.Fatalf("exit %d %q %s", code, h.out.String(), h.errb.String())
+	}
+}
+
+func TestExecPassesTheProgramsExitCode(t *testing.T) {
+	h := newHarness(t)
+	h.c.execve = func(string, []string, []string) error { return exitCode(7) }
+	if code := h.run("exec", "worker-env", "--", "false"); code != 7 || h.errb.Len() != 0 {
+		t.Fatalf("exit %d %s", code, h.errb.String())
+	}
+}

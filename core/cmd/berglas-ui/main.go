@@ -85,10 +85,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	creds := cfg.Get().Credentials
-	auth := gcpauth.Auth{Impersonate: creds.ImpersonateServiceAccount, QuotaProject: creds.QuotaProject}
-	// BERGLAS_UI_FAST_READ=0 makes every read go through the berglas library
-	var store secrets.Store = &secrets.Service{Auth: auth, NoFastRead: os.Getenv("BERGLAS_UI_FAST_READ") == "0"}
+	svc := newService(cfg.Get().Credentials, os.Getenv)
+	auth := svc.Auth
+	var store secrets.Store = svc
 	if *demo {
 		store = secrets.NewDemo()
 	}
@@ -203,6 +202,15 @@ func demoConfig() (string, error) {
 	// environment, so the matrix, drift and environment colors show
 	body := "# demo config; deleted with your temp dir\nsources:\n  - backend: storage\n    parent: demo-bucket\n    group: \"{service}-{env}-env\"\n  - backend: sm\n    parent: demo-project\n"
 	return path, os.WriteFile(path, []byte(body), 0o600)
+}
+
+// newService reads Google Cloud as the config's identity.
+// BERGLAS_UI_FAST_READ=0 makes every read go through the berglas library.
+func newService(creds config.Credentials, getenv func(string) string) *secrets.Service {
+	return &secrets.Service{
+		Auth:       gcpauth.Auth{Impersonate: creds.ImpersonateServiceAccount, QuotaProject: creds.QuotaProject},
+		NoFastRead: getenv("BERGLAS_UI_FAST_READ") == "0",
+	}
 }
 
 func envOr(key, def string) string {

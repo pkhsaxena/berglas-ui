@@ -5,27 +5,33 @@ package main
 // to disk or to the audit log, and no value is ever put in an error or log.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"berglas-ui/core/internal/config"
 	"berglas-ui/core/internal/envfile"
-	"berglas-ui/core/internal/gcpauth"
 	"berglas-ui/core/internal/secrets"
 )
 
 // errUsage marks a mistake in the command line (exit 2, not 1).
 var errUsage = errors.New("usage")
+
+// exitCode is a program's exit code, returned by execProgram where it can't
+// replace this process; run exits with it, saying nothing.
+type exitCode int
+
+func (e exitCode) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 type cli struct {
 	stdout, stderr io.Writer
@@ -42,7 +48,7 @@ type cli struct {
 
 func newCLI() *cli {
 	fi, err := os.Stdout.Stat()
-	return &cli{
+	c := &cli{
 		stdout:    os.Stdout,
 		stderr:    os.Stderr,
 		stdoutTTY: err == nil && fi.Mode()&os.ModeCharDevice != 0,
@@ -50,14 +56,17 @@ func newCLI() *cli {
 		environ:   os.Environ(),
 		lookPath:  exec.LookPath,
 		execve:    execProgram,
-		open:      openStore,
 	}
+	c.open = func(configPath string, demo bool) (secrets.Store, config.Config, error) {
+		return openStore(configPath, demo, c.getenv)
+	}
+	return c
 }
 
 // openStore loads the config file (the same one the ui uses, for its sources,
 // protect patterns and identity) and makes a store that reads Google Cloud,
 // or the demo secrets.
-func openStore(configPath string, demo bool) (secrets.Store, config.Config, error) {
+func openStore(configPath string, demo bool, getenv func(string) string) (secrets.Store, config.Config, error) {
 	if demo && configPath == "" {
 		cfg := config.Config{Sources: []config.Source{{Backend: "storage", Parent: "demo-bucket"}, {Backend: "sm", Parent: "demo-project"}}}
 		return secrets.NewDemo(), cfg, nil
@@ -77,11 +86,7 @@ func openStore(configPath string, demo bool) (secrets.Store, config.Config, erro
 	if demo {
 		return secrets.NewDemo(), cfg, nil
 	}
-	creds := cfg.Credentials
-	return &secrets.Service{
-		Auth:       gcpauth.Auth{Impersonate: creds.ImpersonateServiceAccount, QuotaProject: creds.QuotaProject},
-		NoFastRead: os.Getenv("BERGLAS_UI_FAST_READ") == "0",
-	}, cfg, nil
+	return newService(cfg.Credentials, getenv), cfg, nil
 }
 
 const envUsage = `usage: berglas-ui env [flags] <secret>
@@ -136,9 +141,12 @@ func (c *cli) run(ctx context.Context, args []string) int {
 	default:
 		err = fmt.Errorf("%w: unknown command %q", errUsage, args[0])
 	}
+	var code exitCode
 	switch {
 	case err == nil:
 		return 0
+	case errors.As(err, &code):
+		return int(code)
 	case errors.Is(err, flag.ErrHelp):
 		return 0
 	case errors.Is(err, errUsage):
@@ -185,7 +193,7 @@ func (c *cli) env(ctx context.Context, args []string) error {
 	var o options
 	fs := c.flagSet("env", envUsage)
 	o.register(fs, c.getenv)
-	shell := fs.String("shell", "", "sh, bash, zsh or fish (default: from $SHELL)")
+	shell := fs.String("shell", "", "sh, bash, zsh, ksh, dash or fish (default: from $SHELL)")
 	keysOnly := fs.Bool("keys", false, "print the key names only, no values")
 	print := fs.Bool("print", false, "print values even when stdout is a terminal")
 	pos, err := parse(fs, args)
@@ -196,30 +204,37 @@ func (c *cli) env(ctx context.Context, args []string) error {
 		fs.Usage()
 		return errUsage
 	}
-	quote, set, err := c.shellSyntax(*shell)
-	if err != nil {
-		return err
-	}
 	name, kvs, err := c.load(ctx, o, pos[0])
 	if err != nil {
 		return err
 	}
-	if *keysOnly || (c.stdoutTTY && !*print) {
-		var b strings.Builder
+	var b strings.Builder
+	if *keysOnly {
 		for _, kv := range kvs {
 			b.WriteString(kv.key + "\n")
 		}
 		_, err := io.WriteString(c.stdout, b.String())
-		if !*keysOnly {
-			load := fmt.Sprintf(`eval "$(berglas-ui env %s)"`, pos[0])
-			if strings.HasPrefix(set("K", "v"), "set ") {
-				load = fmt.Sprintf("berglas-ui env %s | source", pos[0])
-			}
-			fmt.Fprintf(c.stderr, "# values are not printed to a terminal. Load them with:\n#   %s\n# or pass -print\n", load)
-		}
 		return err
 	}
-	var b bytes.Buffer
+	sh, err := c.shell(*shell)
+	if err != nil {
+		return err
+	}
+	if c.stdoutTTY && !*print {
+		for _, kv := range kvs {
+			b.WriteString(kv.key + "\n")
+		}
+		if _, err := io.WriteString(c.stdout, b.String()); err != nil {
+			return err
+		}
+		// the same command line, so the hint reads the same secret the same way
+		cmd := "berglas-ui env"
+		for _, a := range args {
+			cmd += " " + hintArg(sh, a)
+		}
+		fmt.Fprintf(c.stderr, "# values are not printed to a terminal. Load them with:\n#   %s\n# or pass -print\n", sh.LoadHint(cmd))
+		return nil
+	}
 	var skipped []string
 	for _, kv := range kvs {
 		if !envfile.IsShellName(kv.key) {
@@ -229,33 +244,45 @@ func (c *cli) env(ctx context.Context, args []string) error {
 			skipped = append(skipped, kv.key)
 			continue
 		}
-		b.WriteString(set(kv.key, quote(kv.value)))
+		b.WriteString(sh.Set(kv.key, kv.value))
 	}
 	if len(skipped) > 0 {
 		fmt.Fprintf(c.stderr, "# skipped %s: not shell variable names (berglas-ui exec passes them)\n", strings.Join(skipped, ", "))
 	}
 	// one write, after every check, so a failure never leaves half the keys set
-	_, err = c.stdout.Write(b.Bytes())
+	_, err = io.WriteString(c.stdout, b.String())
 	return err
 }
 
-func (c *cli) shellSyntax(name string) (quote func(string) string, set func(k, q string) string, err error) {
-	posix := func(k, q string) string { return "export " + k + "=" + q + "\n" }
-	fish := func(k, q string) string { return "set -gx " + k + " " + q + "\n" }
-	given := name != ""
-	if !given {
-		name = filepath.Base(c.getenv("SHELL"))
+var plainArg = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// hintArg is a as the shell should see it again: as is when nothing in it
+// is special, else quoted.
+func hintArg(sh envfile.Shell, a string) string {
+	if plainArg.MatchString(a) {
+		return a
 	}
-	switch name {
-	case "sh", "bash", "zsh", "ksh", "dash", ".", "":
-		return envfile.QuotePOSIX, posix, nil
-	case "fish":
-		return envfile.QuoteFish, fish, nil
+	return sh.Quote(a)
+}
+
+// shell is the syntax for -shell, or for $SHELL when -shell isn't given.
+func (c *cli) shell(name string) (envfile.Shell, error) {
+	if name != "" {
+		sh, ok := envfile.ShellNamed(name)
+		if !ok {
+			return sh, fmt.Errorf("%w: -shell must be sh, bash, zsh, ksh, dash or fish, not %q", errUsage, name)
+		}
+		return sh, nil
 	}
-	if given {
-		return nil, nil, fmt.Errorf("%w: -shell must be sh, bash, zsh or fish, not %q", errUsage, name)
+	name = filepath.Base(c.getenv("SHELL"))
+	if name == "." || name == "" {
+		name = "sh"
 	}
-	return nil, nil, fmt.Errorf("$SHELL is %s, which env can't write for; pass -shell sh, bash, zsh or fish, or use berglas-ui exec", name)
+	sh, ok := envfile.ShellNamed(name)
+	if !ok {
+		return sh, fmt.Errorf("$SHELL is %s, which env can't write for; pass -shell sh, bash, zsh or fish, or use berglas-ui exec", name)
+	}
+	return sh, nil
 }
 
 func (c *cli) exec(ctx context.Context, args []string) error {
@@ -325,7 +352,7 @@ func (c *cli) load(ctx context.Context, o options, arg string) (string, []keyVal
 	if err != nil {
 		return "", nil, err
 	}
-	name := refString(ref)
+	name := ref.String()
 	if cfg.ProtectedFor(string(ref.Backend), ref.Parent, ref.Name) {
 		if !o.allowProtected {
 			return "", nil, fmt.Errorf("%s is protected (its name matches a protect pattern in the config); pass -allow-protected to load it", name)
@@ -356,7 +383,7 @@ func (c *cli) load(ctx context.Context, o options, arg string) (string, []keyVal
 			continue
 		}
 		delete(want, p.Key)
-		v, err := envfile.Decode(p.Raw)
+		v, err := p.Value()
 		if err != nil {
 			return "", nil, fmt.Errorf("%s line %d: %s: %w", name, p.Line, p.Key, err)
 		}
@@ -366,10 +393,7 @@ func (c *cli) load(ctx context.Context, o options, arg string) (string, []keyVal
 		out = append(out, keyValue{p.Key, v})
 	}
 	if len(want) > 0 {
-		var missing []string
-		for k := range want {
-			missing = append(missing, k)
-		}
+		missing := slices.Sorted(maps.Keys(want))
 		return "", nil, fmt.Errorf("%s has no key %s", name, strings.Join(missing, ", "))
 	}
 	return name, out, nil
@@ -391,7 +415,7 @@ func locate(ctx context.Context, store secrets.Store, cfg config.Config, arg str
 	for _, s := range cfg.Sources {
 		list, err := store.List(ctx, secrets.Backend(s.Backend), s.Parent, arg)
 		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s://%s: %v", scheme(secrets.Backend(s.Backend)), s.Parent, err))
+			failed = append(failed, fmt.Sprintf("%s: %v", secrets.Ref{Backend: secrets.Backend(s.Backend), Parent: s.Parent}.String(), err))
 			continue
 		}
 		for _, sec := range list {
@@ -415,24 +439,7 @@ func locate(ctx context.Context, store secrets.Store, cfg config.Config, arg str
 	}
 	var names []string
 	for _, r := range found {
-		names = append(names, refString(r))
+		names = append(names, r.String())
 	}
 	return secrets.Ref{}, fmt.Errorf("%s is in more than one source; give one of:\n  %s", arg, strings.Join(names, "\n  "))
-}
-
-func scheme(b secrets.Backend) string {
-	if b == secrets.Storage {
-		return "berglas"
-	}
-	return "sm"
-}
-
-func refString(r secrets.Ref) string {
-	s := scheme(r.Backend) + "://" + r.Parent + "/" + r.Name
-	if r.Version != "" && r.Version != "latest" {
-		if _, err := strconv.ParseInt(r.Version, 10, 64); err == nil {
-			s += "#" + r.Version
-		}
-	}
-	return s
 }

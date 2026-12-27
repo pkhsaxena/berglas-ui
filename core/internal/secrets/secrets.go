@@ -591,21 +591,28 @@ func (s *Service) Bootstrap(ctx context.Context, in BootstrapInput) error {
 // reference with a ?destination= file parameter would make berglas write the
 // value to disk, so those are rejected.
 func (s *Service) Resolve(ctx context.Context, ref string) ([]byte, error) {
-	if !berglas.IsReference(ref) {
-		return nil, fmt.Errorf("%w: not a berglas:// or sm:// reference", ErrInvalid)
-	}
-	parsed, err := berglas.ParseReference(ref)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	if parsed.Filepath() != "" {
-		return nil, fmt.Errorf("%w: references with a destination file are not supported here", ErrInvalid)
+	if _, err := ParseRef(ref); err != nil {
+		return nil, err
 	}
 	c, err := s.c(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return c.Resolve(ctx, ref)
+}
+
+// String is the reference berglas writes for r: berglas://bucket/object or
+// sm://project/name, with #version unless it is the latest.
+func (r Ref) String() string {
+	scheme := "sm"
+	if r.Backend == Storage {
+		scheme = "berglas"
+	}
+	s := scheme + "://" + r.Parent + "/" + r.Name
+	if r.Version != "" && r.Version != "latest" {
+		s += "#" + r.Version
+	}
+	return s
 }
 
 // ParseRef turns a berglas:// or sm:// reference into a Ref; a #generation

@@ -299,16 +299,17 @@ like the ui.
 `-allow-protected`, which also prints a note on stderr naming it.
 
 **flags** (before or after the name): `-only KEY1,KEY2` loads just those keys, `-config`,
-`-demo` (the made-up demo secrets). `env` also takes `-shell sh|bash|zsh|fish` (default: from
-`$SHELL`), `-keys`, and `-print`. When its output goes straight to a terminal, `env` prints the
-key names and how to load them instead of the values, so values don't end up in your
+`-demo` (the made-up demo secrets). `env` also takes `-shell sh|bash|zsh|ksh|dash|fish` (default:
+from `$SHELL`), `-keys`, and `-print`. When its output goes straight to a terminal, `env` prints the
+key names, and the same command line to load them, instead of the values, so values don't end up in your
 scrollback; `-print` prints them anyway.
 
 **how values are read**: the file is split into keys the way the ui does it (the last line for a
 key wins; a quoted value can span lines). Values are then read as dotenv loaders read them:
 - `'…'` is taken as written
 - `"…"` turns `\n`, `\r`, `\t`, `\"` and `\\` into the characters they stand for
-- an unquoted value ends at a ` #` comment and is trimmed
+- an unquoted value ends at a ` #` comment and is trimmed, so `KEY= # note` is empty while
+  `KEY=#hash` is `#hash`
 - nothing is expanded: `$VAR` stays as written
 
 This differs from the ui's **copy as export lines**, which only removes one pair of surrounding

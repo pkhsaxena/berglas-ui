@@ -17,10 +17,20 @@ func TestParseRef(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("ParseRef(%q) = %+v, %v; want %+v", in, got, err, want)
 		}
+		if got.String() != in {
+			t.Errorf("%+v.String() = %q, want %q", got, got.String(), in)
+		}
 	}
 	for _, in := range []string{"app-env", "sm://demo-project/app-env?destination=tempfile", "https://example.com/x"} {
 		if _, err := ParseRef(in); !errors.Is(err, ErrInvalid) {
 			t.Errorf("ParseRef(%q): err = %v, want ErrInvalid", in, err)
 		}
+	}
+}
+
+func TestRefStringOmitsLatest(t *testing.T) {
+	r := Ref{Backend: SecretManager, Parent: "demo-project", Name: "app-env", Version: "latest"}
+	if r.String() != "sm://demo-project/app-env" {
+		t.Fatal(r.String())
 	}
 }

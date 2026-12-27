@@ -52,6 +52,11 @@ func TestDecode(t *testing.T) {
 		{"value\t# a comment", `value`},
 		{`pass#word`, `pass#word`},
 		{`#starts-with-hash`, `#starts-with-hash`},
+		{` # only a comment`, ``},
+		{`  # only a comment`, ``},
+		{"\t# only a comment", ``},
+		{` value`, `value`},
+		{` "quoted" # c`, `quoted`},
 		{`'single $HOME \n "x"'`, `single $HOME \n "x"`},
 		{`'kept' # comment`, `kept`},
 		{`"a\nb\tc\rd\"e\\f"`, "a\nb\tc\rd\"e\\f"},
@@ -71,6 +76,37 @@ func TestDecode(t *testing.T) {
 		if _, err := Decode(raw); err == nil {
 			t.Errorf("Decode(%q): want an error", raw)
 		}
+	}
+}
+
+func TestPairValue(t *testing.T) {
+	pairs, _ := Parse("A= # note\nB=#hash\nC=  spaced # c\nD=\"x\\ny\"\n")
+	want := []string{"", "#hash", "spaced", "x\ny"}
+	for i, p := range pairs {
+		v, err := p.Value()
+		if err != nil || v != want[i] {
+			t.Errorf("%s: %q, %v; want %q", p.Key, v, err, want[i])
+		}
+	}
+	if pairs[0].Raw != "# note" {
+		t.Errorf("Raw is the ui's view, one space after = dropped: %q", pairs[0].Raw)
+	}
+}
+
+func TestShellNamed(t *testing.T) {
+	for _, n := range []string{"sh", "bash", "zsh", "ksh", "dash"} {
+		if s, ok := ShellNamed(n); !ok || s.Set("A", "it's") != "export A='it'\\''s'\n" {
+			t.Errorf("%s: %v %q", n, ok, s.Set("A", "it's"))
+		}
+	}
+	if s, ok := ShellNamed("fish"); !ok || s.Set("A", "it's") != "set -gx A 'it\\'s'\n" || s.LoadHint("berglas-ui env x") != "berglas-ui env x | source" {
+		t.Errorf("fish: %v", ok)
+	}
+	if s, _ := ShellNamed("zsh"); s.LoadHint("berglas-ui env x") != `eval "$(berglas-ui env x)"` {
+		t.Errorf("zsh hint: %q", s.LoadHint("berglas-ui env x"))
+	}
+	if _, ok := ShellNamed("nu"); ok {
+		t.Error("nu is not supported")
 	}
 }
 
@@ -108,14 +144,12 @@ var awkward = []string{
 func TestQuoteRoundTripsInRealShells(t *testing.T) {
 	shells := []struct {
 		name  string
-		quote func(string) string
-		set   func(k, q string) string
 		print string
 	}{
-		{"sh", QuotePOSIX, func(k, q string) string { return "export " + k + "=" + q }, `printf '%s' "$V"`},
-		{"bash", QuotePOSIX, func(k, q string) string { return "export " + k + "=" + q }, `printf '%s' "$V"`},
-		{"zsh", QuotePOSIX, func(k, q string) string { return "export " + k + "=" + q }, `printf '%s' "$V"`},
-		{"fish", QuoteFish, func(k, q string) string { return "set -gx " + k + " " + q }, `printf '%s' "$V"`},
+		{"sh", `printf '%s' "$V"`},
+		{"bash", `printf '%s' "$V"`},
+		{"zsh", `printf '%s' "$V"`},
+		{"fish", `printf '%s' "$V"`},
 	}
 	for _, sh := range shells {
 		t.Run(sh.name, func(t *testing.T) {
@@ -124,7 +158,8 @@ func TestQuoteRoundTripsInRealShells(t *testing.T) {
 				t.Skipf("%s is not installed; its quoting is not checked here", sh.name)
 			}
 			for _, v := range awkward {
-				script := sh.set("V", sh.quote(v)) + "\n" + sh.print
+				shell, _ := ShellNamed(sh.name)
+				script := shell.Set("V", v) + sh.print
 				out, err := exec.Command(path, "-c", script).Output()
 				if err != nil {
 					t.Fatalf("%q: %v", v, err)
