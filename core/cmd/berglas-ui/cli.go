@@ -151,20 +151,27 @@ func (c *cli) run(ctx context.Context, args []string) int {
 		return 0
 	case errors.Is(err, errUsage):
 		if msg := strings.TrimPrefix(err.Error(), errUsage.Error()+": "); msg != errUsage.Error() {
-			fmt.Fprintln(c.stderr, "error:", msg)
+			c.say("error: %s\n", msg)
 		}
 		return 2
 	default:
-		fmt.Fprintln(c.stderr, "error:", err)
+		c.say("error: %v\n", err)
 		return 1
 	}
+}
+
+// say writes a message or note to stderr. A failed write is ignored: with
+// stderr gone there is nowhere left to report it, and the exit code still
+// tells.
+func (c *cli) say(format string, a ...any) {
+	_, _ = fmt.Fprintf(c.stderr, format, a...)
 }
 
 func (c *cli) flagSet(name, usage string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(c.stderr)
 	fs.Usage = func() {
-		fmt.Fprint(c.stderr, usage)
+		c.say("%s", usage)
 		fs.PrintDefaults()
 	}
 	return fs
@@ -232,7 +239,7 @@ func (c *cli) env(ctx context.Context, args []string) error {
 		for _, a := range args {
 			cmd += " " + hintArg(sh, a)
 		}
-		fmt.Fprintf(c.stderr, "# values are not printed to a terminal. Load them with:\n#   %s\n# or pass -print\n", sh.LoadHint(cmd))
+		c.say("# values are not printed to a terminal. Load them with:\n#   %s\n# or pass -print\n", sh.LoadHint(cmd))
 		return nil
 	}
 	var skipped []string
@@ -247,7 +254,7 @@ func (c *cli) env(ctx context.Context, args []string) error {
 		b.WriteString(sh.Set(kv.key, kv.value))
 	}
 	if len(skipped) > 0 {
-		fmt.Fprintf(c.stderr, "# skipped %s: not shell variable names (berglas-ui exec passes them)\n", strings.Join(skipped, ", "))
+		c.say("# skipped %s: not shell variable names (berglas-ui exec passes them)\n", strings.Join(skipped, ", "))
 	}
 	// one write, after every check, so a failure never leaves half the keys set
 	_, err = io.WriteString(c.stdout, b.String())
@@ -357,7 +364,7 @@ func (c *cli) load(ctx context.Context, o options, arg string) (string, []keyVal
 		if !o.allowProtected {
 			return "", nil, fmt.Errorf("%s is protected (its name matches a protect pattern in the config); pass -allow-protected to load it", name)
 		}
-		fmt.Fprintf(c.stderr, "# loading protected secret %s\n", name)
+		c.say("# loading protected secret %s\n", name)
 	}
 	sec, err := store.Read(ctx, ref)
 	if err != nil {

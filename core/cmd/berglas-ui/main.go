@@ -55,7 +55,7 @@ func run() error {
 	passkeys := flag.Bool("passkeys", os.Getenv("BERGLAS_UI_PASSKEYS") != "0",
 		"sign in with a passkey at http://"+server.PasskeyHost+" (false: a new token link each launch; also off for -demo without -config)")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: berglas-ui [flags]          serve the ui\n"+
+		fmt.Fprintf(os.Stderr, "usage: berglas-ui [flags]          serve the ui\n"+
 			"       berglas-ui env <secret>     print a .env secret's keys for eval (see berglas-ui env -h)\n"+
 			"       berglas-ui exec <secret> -- <program> [args...]\n\nflags:\n")
 		flag.PrintDefaults()
