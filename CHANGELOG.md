@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2](https://github.com/pkhsaxena/berglas-ui/compare/v0.3.1...v0.3.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **server:** drop 'unsafe-inline' from the CSP's style-src ([5850aa0](https://github.com/pkhsaxena/berglas-ui/commit/5850aa0e0619b5e4731b3bafccc444f653fc750e))
+* **server:** send the security headers on a refused Host too ([2536690](https://github.com/pkhsaxena/berglas-ui/commit/253669050a28991dfb2427138737ad9d185af52d))
+* **ui:** menu commands for Settings, the command palette and find no longer act on a screen's old open or closed state ([5556d53](https://github.com/pkhsaxena/berglas-ui/commit/5556d53a0917068f6ed6888153df6f546a7b9bbf))
+
 ## [0.3.1](https://github.com/pkhsaxena/berglas-ui/compare/v0.3.0...v0.3.1) (2026-12-19)
 
 
