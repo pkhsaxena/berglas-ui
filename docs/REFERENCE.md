@@ -46,6 +46,7 @@ comparing one service's keys across its environments. Also: a
 - pin a secret and compare others against it
 - ⌘K command palette, `?` for every shortcut, favourites and recents, watch a secret for new versions
 - `berglas-ui://` links, drop a file to use as a value, save to file
+- `berglas-ui env` and `berglas-ui exec` load a `.env` secret's keys into a shell or a program
 - a setup guide on first run: several sources at once, their name groups and protected names
 - two skins (native, the default, and terminal) and themes including the four Catppuccin flavours
 - mac app: native menus, find in page, Touch ID lock, hidden from screen capture
@@ -268,6 +269,65 @@ clipboard handling) don't apply in a browser.
 memory (`demo-bucket`, grouped by `{service}-{env}-env`, and `demo-project`) with version
 history. Nothing reaches Google Cloud, edits vanish on exit, and a throwaway config is used
 unless `-config` (or `BERGLAS_UI_CONFIG`) is given. It's for trying the ui and developing skins.
+
+### load a secret into a shell or a program
+
+Two read-only commands put the keys of a `.env` secret into an environment, so a program reads
+them as ordinary environment variables. A program can't change the shell that started it, so
+`env` prints commands for the shell to run, and `exec` starts the program itself.
+
+```bash
+berglas-ui exec app-dev-env -- npm start        # run one program with the keys set
+eval "$(berglas-ui env app-dev-env)"            # set them in this shell (sh, bash, zsh)
+berglas-ui env app-dev-env | source             # the same in fish
+berglas-ui env -keys app-dev-env                # list the key names, no values
+```
+
+Prefer `exec`. The values never pass through a shell, the screen or a file, and only that
+program (and what it starts) gets them. On macOS and Linux berglas-ui replaces itself with the
+program, as `berglas exec` does, so signals and the exit code are the program's own. Keys set
+with `env` stay in the shell for every command run after it.
+
+**which secret**: a reference, `berglas://bucket/object` or `sm://project/name`, optionally with
+`#generation` or `#version`; or a bare name, looked up in every source in the config file. A
+bare name must be in exactly one source, and every source must answer the lookup: if one can't
+be listed, the command fails rather than risk loading a same-named secret from the wrong place.
+Give a reference to skip the lookup. The commands use the config's identity (`credentials`),
+like the ui.
+
+**protected names**: a secret whose name matches a `protect` pattern is refused unless you pass
+`-allow-protected`, which also prints a note on stderr naming it.
+
+**flags** (before or after the name): `-only KEY1,KEY2` loads just those keys, `-config`,
+`-demo` (the made-up demo secrets). `env` also takes `-shell sh|bash|zsh|ksh|dash|fish` (default:
+from `$SHELL`), `-keys`, and `-print`. When its output goes straight to a terminal, `env` prints the
+key names, and the same command line to load them, instead of the values, so values don't end up in your
+scrollback; `-print` prints them anyway.
+
+**how values are read**: the file is split into keys the way the ui does it (the last line for a
+key wins; a quoted value can span lines). Values are then read as dotenv loaders read them:
+- `'…'` is taken as written
+- `"…"` turns `\n`, `\r`, `\t`, `\"` and `\\` into the characters they stand for
+- an unquoted value ends at a ` #` comment and is trimmed, so `KEY= # note` is empty while
+  `KEY=#hash` is `#hash`
+- nothing is expanded: `$VAR` stays as written
+
+This differs from the ui's **copy as export lines**, which only removes one pair of surrounding
+quotes.
+
+**errors**: these stop the command with nothing printed or run, and the error names the key and
+line, never the value:
+- the secret isn't a `.env` file (fewer than 80% of its lines are `KEY=value`)
+- a quote is never closed, or text follows a closing quote
+- a value holds a NUL byte
+- `-only` names a key that isn't there
+
+A key with `.` or `-` isn't a shell variable name: `env` skips it with a note on stderr (and
+fails if `-only` asks for it), and `exec` passes it to the program.
+
+Nothing is written to Google Cloud, to disk or to the audit log, and values never appear in
+errors. Environment variables are readable by the program and everything it starts, and by
+anyone who can inspect its processes as you (`ps eww`, `/proc/<pid>/environ`).
 
 ### config file
 

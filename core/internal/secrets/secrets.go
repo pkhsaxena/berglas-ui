@@ -591,19 +591,51 @@ func (s *Service) Bootstrap(ctx context.Context, in BootstrapInput) error {
 // reference with a ?destination= file parameter would make berglas write the
 // value to disk, so those are rejected.
 func (s *Service) Resolve(ctx context.Context, ref string) ([]byte, error) {
-	if !berglas.IsReference(ref) {
-		return nil, fmt.Errorf("%w: not a berglas:// or sm:// reference", ErrInvalid)
-	}
-	parsed, err := berglas.ParseReference(ref)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	if parsed.Filepath() != "" {
-		return nil, fmt.Errorf("%w: references with a destination file are not supported here", ErrInvalid)
+	if _, err := ParseRef(ref); err != nil {
+		return nil, err
 	}
 	c, err := s.c(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return c.Resolve(ctx, ref)
+}
+
+// String is the reference berglas writes for r: berglas://bucket/object or
+// sm://project/name, with #version unless it is the latest.
+func (r Ref) String() string {
+	scheme := "sm"
+	if r.Backend == Storage {
+		scheme = "berglas"
+	}
+	s := scheme + "://" + r.Parent + "/" + r.Name
+	if r.Version != "" && r.Version != "latest" {
+		s += "#" + r.Version
+	}
+	return s
+}
+
+// ParseRef turns a berglas:// or sm:// reference into a Ref; a #generation
+// or #version suffix becomes its Version. A reference with a ?destination=
+// file parameter would have berglas write the value to disk, so those are
+// refused.
+func ParseRef(ref string) (Ref, error) {
+	if !berglas.IsReference(ref) {
+		return Ref{}, fmt.Errorf("%w: not a berglas:// or sm:// reference", ErrInvalid)
+	}
+	p, err := berglas.ParseReference(ref)
+	if err != nil {
+		return Ref{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if p.Filepath() != "" {
+		return Ref{}, fmt.Errorf("%w: references with a destination file are not supported here", ErrInvalid)
+	}
+	if p.Type() == berglas.ReferenceTypeStorage {
+		r := Ref{Backend: Storage, Parent: p.Bucket(), Name: p.Object()}
+		if g := p.Generation(); g != 0 {
+			r.Version = strconv.FormatInt(g, 10)
+		}
+		return r, nil
+	}
+	return Ref{Backend: SecretManager, Parent: p.Project(), Name: p.Name(), Version: p.Version()}, nil
 }

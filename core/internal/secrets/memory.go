@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/GoogleCloudPlatform/berglas/v2/pkg/berglas"
 )
 
 // Memory is an in-process Store with the same rules as the real backends:
@@ -213,22 +211,9 @@ func (m *Memory) Bootstrap(_ context.Context, in BootstrapInput) error {
 
 // Resolve reads the secret a berglas:// or sm:// reference points to.
 func (m *Memory) Resolve(ctx context.Context, ref string) ([]byte, error) {
-	if !berglas.IsReference(ref) {
-		return nil, fmt.Errorf("%w: not a berglas:// or sm:// reference", ErrInvalid)
-	}
-	p, err := berglas.ParseReference(ref)
+	r, err := ParseRef(ref)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	if p.Filepath() != "" {
-		return nil, fmt.Errorf("%w: references with a destination file are not supported here", ErrInvalid)
-	}
-	r := Ref{Backend: SecretManager, Parent: p.Project(), Name: p.Name(), Version: p.Version()}
-	if p.Type() == berglas.ReferenceTypeStorage {
-		r = Ref{Backend: Storage, Parent: p.Bucket(), Name: p.Object()}
-		if g := p.Generation(); g != 0 {
-			r.Version = strconv.FormatInt(g, 10)
-		}
+		return nil, err
 	}
 	s, err := m.Read(ctx, r)
 	if err != nil {
