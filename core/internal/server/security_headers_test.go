@@ -17,7 +17,7 @@ import (
 
 // wantCSP is the exact policy securityHeaders sends. Changing it should be a
 // deliberate edit here too, checked against cspLoosening below.
-const wantCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+const wantCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 // wantSecurityHeaders are the headers every response must carry, with their
 // exact values.
@@ -65,14 +65,16 @@ func parseCSP(policy string) map[string][]string {
 // cspLoosening lists what in policy would let a page run or load more than the
 // ui needs: script from anywhere but our own origin, a wildcard or scheme-wide
 // source, eval, inline script, framing by other sites, or a base or form
-// target elsewhere. Only style-src may allow 'unsafe-inline' and only img-src
-// data: URLs, as the policy does today.
+// target elsewhere. No directive may allow 'unsafe-inline', style-src
+// included: the ui sets inline styles through element.style, which CSP does
+// not block. Only img-src may allow data: URLs.
 func cspLoosening(policy string) []string {
 	var problems []string
 	directives := parseCSP(policy)
 	required := map[string][]string{
 		"default-src":     {"'self'"},
 		"script-src":      {"'self'"},
+		"style-src":       {"'self'"},
 		"connect-src":     {"'self'"},
 		"frame-ancestors": {"'none'"},
 		"base-uri":        {"'none'"},
@@ -100,7 +102,7 @@ func cspLoosening(policy string) []string {
 				problems = append(problems, directive+" allows data: urls")
 			case lowered == "'unsafe-eval'" || lowered == "'wasm-unsafe-eval'" || lowered == "'unsafe-hashes'":
 				problems = append(problems, directive+" allows "+source)
-			case lowered == "'unsafe-inline'" && directive != "style-src":
+			case lowered == "'unsafe-inline'":
 				problems = append(problems, directive+" allows 'unsafe-inline'")
 			}
 		}
@@ -131,6 +133,8 @@ func TestCSPLoosening(t *testing.T) {
 		"base anywhere":            strings.Replace(wantCSP, "base-uri 'none'", "base-uri *", 1),
 		"forms to another site":    strings.Replace(wantCSP, "form-action 'self'", "form-action 'self' https://evil.example", 1),
 		"inline in default":        strings.Replace(wantCSP, "default-src 'self'", "default-src 'self' 'unsafe-inline'", 1),
+		"inline style":             strings.Replace(wantCSP, "style-src 'self'", "style-src 'self' 'unsafe-inline'", 1),
+		"no style-src":             strings.Replace(wantCSP, "style-src 'self'; ", "", 1),
 		"connect to every wss url": strings.Replace(wantCSP, "connect-src 'self'", "connect-src 'self' wss:", 1),
 	}
 	for name, policy := range loosened {
