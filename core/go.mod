@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	cloud.google.com/go/kms v1.38.0
-	cloud.google.com/go/storage v1.71.1
-	github.com/GoogleCloudPlatform/berglas/v2 v2.0.21
+	cloud.google.com/go/storage v1.72.0
+	github.com/GoogleCloudPlatform/berglas/v2 v2.0.22
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/googleapis/gax-go/v2 v2.27.1
