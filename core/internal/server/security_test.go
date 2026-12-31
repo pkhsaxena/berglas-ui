@@ -104,7 +104,7 @@ func TestSecurity(t *testing.T) {
 			if rec.Code != tt.want {
 				t.Fatalf("status = %d, want %d; body: %s", rec.Code, tt.want, rec.Body.String())
 			}
-			if got := rec.Header().Get("Cache-Control"); tt.want != http.StatusForbidden && got != "no-store" {
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 				t.Fatalf("Cache-Control = %q, want no-store", got)
 			}
 		})

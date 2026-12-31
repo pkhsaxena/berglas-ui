@@ -36,6 +36,9 @@ func isLoopbackHost(hostport string) bool {
 func loopbackHost(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopbackHost(r.Host) {
+			// The refusal is answered here, outside securityHeaders, so it
+			// sets the headers itself: every response carries them.
+			setSecurityHeaders(w.Header())
 			http.Error(w, "error: host not allowed — open the ui via localhost", http.StatusForbidden)
 			return
 		}
@@ -43,15 +46,20 @@ func loopbackHost(next http.Handler) http.Handler {
 	})
 }
 
+// setSecurityHeaders sets the headers every response carries. security_test
+// security_headers_test.go checks each value, so changing one is a deliberate edit there too.
+func setSecurityHeaders(header http.Header) {
+	header.Set("Cache-Control", "no-store")
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("X-Frame-Options", "DENY")
+	header.Set("Referrer-Policy", "no-referrer")
+	header.Set("Content-Security-Policy",
+		"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Cache-Control", "no-store")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy",
-			"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		setSecurityHeaders(w.Header())
 		next.ServeHTTP(w, r)
 	})
 }
